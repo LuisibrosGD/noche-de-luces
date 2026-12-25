@@ -46,7 +46,6 @@ export class Drone {
     head.rotation.x = -0.5;
     root.visible = true;
     this.showTown(true);
-    this.show.audio.bed('drone', 0.1);
   }
 
   land() {
@@ -54,7 +53,6 @@ export class Drone {
     this.flying = false;
     this.pilot.root.visible = false;
     this.showTown(false);
-    this.show.audio.bed('drone', 0);
   }
 
   private showTown(on: boolean) {

@@ -4,7 +4,7 @@ import { soundDelay } from '../core/hearing';
 export type SoundName =
   | 'boom' | 'bang' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'launch' | 'hiss' | 'crickets' | 'step' | 'click'
   | 'whizz' | 'alarm' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
-  | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea' | 'drone';
+  | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
 
 const noise = () => Math.random() * 2 - 1;
 type Synth = (t: number) => number;
@@ -79,14 +79,6 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
       return (t) => {
         const g = 0.55 + 0.3 * Math.sin((t / 6) * Math.PI * 2) + 0.15 * Math.sin((t / 6) * Math.PI * 6 + 1);
         return lp2(lp(noise(), 240 + 420 * g), 900) * 4 * g;
-      };
-    }],
-    // Cuatro hélices casi afinadas: el zumbido sale de que nunca giran igual.
-    drone: [3, () => {
-      const lp = lowpass(), props = [188, 191.5, 196, 201].map((hz) => ({ s: tone(), over: tone(), hz }));
-      return (t) => {
-        const sum = props.reduce((a, p, i) => a + p.s(p.hz + 3 * Math.sin(t * (1.7 + i))) + 0.5 * p.over(p.hz * 2.01), 0);
-        return lp(Math.tanh(sum * 1.4) + noise() * 0.25, 1500) * 0.7;
       };
     }],
     sea: [8, () => {
@@ -207,7 +199,7 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
 const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap']);
 
 /** Fondos y bucles de ruido, que hay que coser para que no chasqueen. */
-const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea', 'drone']);
+const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea']);
 
 export interface LoopHandle {
   move(p: Vec): void;
