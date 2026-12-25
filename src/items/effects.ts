@@ -6,13 +6,10 @@ import { WIND } from '../engine/trajectory';
 import type { Item } from './item';
 import { scorch, shreds } from './models';
 import { any, C, mul, rnd, VIVID } from './palette';
-import { randomKind } from './show';
+import { randomKind, type Show } from './show';
 
-/** Tronido a ras de suelo. `power` 1 es un petardo. */
-export function bang(it: Item, power: number) {
-  const { show } = it;
-  const p = it.world(0, 0, 0);
-  p.y += 0.12;
+/** Tronido en `p`: destello, chispas, humo, sonido y sacudida. `power` 1 es un petardo. */
+export function thunder(show: Show, p: Vec, power: number) {
   const q = Math.sqrt(power);
   show.flare(p, mul(C.blanco, 4.5), 1 * q, 0.08);
   show.flare(p, mul(C.naranja, 1), 2.6 * q, 0.15);
@@ -30,11 +27,22 @@ export function bang(it: Item, power: number) {
   show.audio.play('bang', p, { gain: 1.7 * q, rate: 1 / Math.sqrt(q), reach: 26 * q, echo: 0.75 });
   if (power > 1.5) show.audio.play('boom', p, { gain: 0.8, rate: 1.3, reach: 40, echo: 0.6 });
   show.blast(p, power);
+}
+
+/** El artículo entero truena y deja sus restos. */
+export function bang(it: Item, power: number) {
+  const { show } = it;
+  const q = Math.sqrt(power);
+  const p = it.world(0, 0, 0);
+  p.y += 0.12;
+  if (it.type === 'paloma' && it.body && p.y > show.place.height(p.x, p.z) + 1.2) show.record('aire', 1, it);
+  thunder(show, p, power);
   it.group.clear();
   it.group.rotation.set(0, Math.random() * 7, 0);
   // Los restos solo quedan si estalló en el suelo, no en el aire ni en la mano.
-  if (it.group.position.y < 0.35) {
-    it.group.position.y = it.group.position.y > 0.12 ? 0.15 : 0;
+  const floor = show.place.height(p.x, p.z);
+  if (Math.abs(it.group.position.y - floor) < 0.3 && !show.world.water?.(p.x, p.z)) {
+    it.group.position.y = floor;
     it.group.add(shreds(), scorch(1.1 * q));
   }
   it.spend();
@@ -102,6 +110,9 @@ export function cohete(it: Item) {
     rocket.position.copy(base).addScaledVector(dir, s);
     rocket.position.x += Math.sin(t * 13) * wob * 0.5;
     rocket.position.z += Math.cos(t * 11) * wob * 0.5;
+    // El viento lo va ladeando.
+    rocket.position.x += WIND.x * t * t * 0.4;
+    rocket.position.z += WIND.z * t * t * 0.4;
     rocket.quaternion.setFromUnitVectors(up, dir);
     tail.copy(rocket.position).addScaledVector(dir, 0.5);
     whistle.move(tail.clone());
@@ -109,6 +120,7 @@ export function cohete(it: Item) {
     if (crash) {
       // Da contra una casa, un árbol o un cable: estalla ahí mismo.
       show.burst(prev.clone().lerp(tail, crash.f).addScaledVector(new THREE.Vector3(crash.n.x, crash.n.y, crash.n.z), 0.4), kind, 0.35);
+      show.record('choque', 1, it);
       it.spend();
       return;
     }
@@ -135,10 +147,10 @@ export function cohete(it: Item) {
 }
 
 /** Bola de color que sale de un tubo; al terminar su vuelo ejecuta `end`. */
-function comet(it: Item, from: THREE.Vector3, dir: THREE.Vector3, speed: number, flight: number, color: RGB, size: number, end: (p: Vec) => void) {
+export function comet(it: Item, from: THREE.Vector3, dir: THREE.Vector3, speed: number, flight: number, color: RGB, size: number, end: (p: Vec) => void) {
   const { show } = it;
   const v = { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed };
-  const air = { drag: 0.55, gravity: 9.8, wind: WIND };
+  const air = { drag: 0.55, gravity: 9.8, wind: { ...WIND } };
   const p = { x: from.x, y: from.y, z: from.z };
   const crash = show.world.path(p, v, flight, air, true);
   if (crash) flight = crash.t;

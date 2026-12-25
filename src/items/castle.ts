@@ -67,7 +67,7 @@ export function castillo(it: Item) {
 
     // Cada acto nuevo arranca aplausos.
     if (applause < 3 && t > [3, 13, 23.5][applause]) {
-      show.onSky(it.world(0, [2.4, 4, STAR.y][applause], 0.4), 0.9);
+      show.onSky.forEach((f) => f(it.world(0, [2.4, 4, STAR.y][applause], 0.4), 0.9));
       applause++;
     }
 

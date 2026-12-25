@@ -3,10 +3,10 @@ import { FuseNetwork, type Link } from './core/fuseNetwork';
 import { Hands } from './hands';
 import { fuseSpit, Item } from './items/item';
 import type { Threat } from './core/crowdRules';
-import { buildModel, rocketBody, SPECS, THROWABLE, TYPES, type ItemType } from './items/models';
+import { flyCan } from './items/toys';
+import { buildModel, POST_X, rocketBody, SPECS, THROWABLE, TYPES, type ItemType } from './items/models';
 import { randomKind, type Show } from './items/show';
 import type { Player } from './player';
-import type { Street } from './world/street';
 
 const FUSE_SPEED = 0.8; // metros por segundo
 const REACH = 2.3;
@@ -41,12 +41,26 @@ export class Game {
   private holding = false;
   private held = 0;
   private nextId = 1;
+  /** Artículo que se está actualizando y cuántos lleva la cadena del último fuego. */
+  private current: Item | null = null;
+  private chain = 0;
+  private visited = new Set<string>();
   readonly hands: Hands;
 
   constructor(
     scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private show: Show,
-    private player: Player, private street: Street, private hud: Hud,
+    private player: Player, private hud: Hud,
   ) {
+    // Un tronido junto a un bote lo manda a volar, esté encendido o no.
+    show.onNoise.push((p, power) => {
+      for (const i of this.items.values()) {
+        if (i.type !== 'bote' || i === this.current) continue;
+        const at = i.loose?.position ?? i.group.position;
+        const d = Math.hypot(at.x - p.x, at.y - p.y, at.z - p.z);
+        if (d < 1.4) flyCan(i, power * (1.15 - d * 0.6), p);
+      }
+    });
+    show.onCan = (h, i) => { if (i.owner === 'jugador') this.hud.toast(`El bote subió ${h.toFixed(1)} metros`); };
     this.hands = new Hands(camera, show);
     this.marker = new THREE.Mesh(
       new THREE.RingGeometry(0.045, 0.055, 28),
@@ -77,7 +91,7 @@ export class Game {
     }
     if (!this.spot) return this.hud.toast('Mira al suelo para colocarlo');
     if (!this.spot.ok) return this.hud.toast('Aquí no cabe');
-    if (this.items.size >= MAX_ITEMS) return this.hud.toast('La calle está llena: enciende algunos o limpia con R');
+    if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: enciende algunos o limpia con R');
     const item = new Item(this.nextId++, this.selected, this.spot.p, this.player.yaw, this.show);
     this.items.set(item.id, item);
     this.world.add(item.group);
@@ -88,12 +102,14 @@ export class Game {
   grab() {
     if (this.carried) return;
     if (!THROWABLE.includes(this.selected)) return this.hud.toast('Solo se avientan el petardo, el buscapiés y la paloma');
-    if (this.items.size >= MAX_ITEMS) return this.hud.toast('La calle está llena: limpia con R');
+    if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
     const item = new Item(this.nextId++, this.selected, this.hands.grip().p, 0, this.show);
     item.held = true;
     this.items.set(item.id, item);
     this.world.add(item.group);
     item.ignite();
+    this.chain = 0;
+    this.started();
     this.show.audio.play('click', this.show.eye, { gain: 0.5 });
     this.carried = item;
   }
@@ -104,11 +120,39 @@ export class Game {
     if (!i || i.state !== 'fuse') return;
     const eye = this.camera.position;
     // Con la mano metida en una pared, saldría del otro lado: se suelta desde el cuerpo.
-    if (this.street.obstacles.hit(eye, i.group.position)) i.group.position.copy(eye);
+    if (this.show.world.hit(eye, i.group.position)) i.group.position.copy(eye);
     const d = this.camera.getWorldDirection(new THREE.Vector3());
     const own = this.player.velocity;
     i.toss({ x: d.x * 11.5 + own.x, y: d.y * 11.5 + 2.2, z: d.z * 11.5 + own.z });
     this.hands.throwing();
+  }
+
+  /** Cabe algo de ese radio ahí. */
+  vacant(x: number, z: number, room: number) {
+    return [...this.items.values()].every((i) => i.state === 'spent' || Math.hypot(i.group.position.x - x, i.group.position.z - z) > i.spec.room + room);
+  }
+
+  /** Un vecino coloca y enciende algo suyo. */
+  lend(type: ItemType, x: number, z: number) {
+    if (this.items.size >= MAX_ITEMS) return;
+    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show);
+    item.owner = 'vecino';
+    this.items.set(item.id, item);
+    this.world.add(item.group);
+    item.ignite();
+  }
+
+  /** Retos que dependen de lo encendido por el jugador. */
+  private tally() {
+    const mine = [...this.items.values()].filter((i) => i.owner === 'jugador');
+    this.show.record('ocho', mine.filter((i) => i.state === 'active').length);
+  }
+
+  private started() {
+    this.chain++;
+    this.show.record('cadena', this.chain);
+    this.visited.add(this.show.place.id);
+    this.show.record('lugares', this.visited.size);
   }
 
   /** Lo que los vecinos prefieren tener lejos. */
@@ -116,7 +160,9 @@ export class Game {
     const out: (Threat & { y: number })[] = [];
     for (const i of this.items.values()) {
       if (i.state !== 'fuse' && i.state !== 'active') continue;
-      out.push({ x: i.group.position.x, z: i.group.position.z, r: i.spec.scare, y: i.type === 'castillo' ? 4 : i.type === 'cascada' ? 1.8 : 0.6 });
+      // Los dulces ya no asustan a nadie, ni el globo que va por el cielo.
+      if (i.extras.length || i.group.position.y > 3) continue;
+      out.push({ x: i.group.position.x, z: i.group.position.z, r: i.spec.scare, y: i.type === 'castillo' ? 4 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
     }
     return out;
   }
@@ -156,6 +202,10 @@ export class Game {
     if (this.target) this.drop(this.target);
   }
 
+  /** Lugares donde el jugador ya encendió algo; se guardan entre partidas. */
+  get places() { return [...this.visited]; }
+  set places(ids: string[]) { this.visited = new Set(ids); }
+
   clear() {
     this.show.timeline.clear();
     for (const i of [...this.items.values()]) this.drop(i);
@@ -178,7 +228,7 @@ export class Game {
     const n = Math.max(3, Math.ceil(a.distanceTo(b) / 0.35));
     for (let i = 1; i < n; i++) {
       const p = a.clone().lerp(b, i / n).addScaledVector(side, Math.sin((i / n) * Math.PI * 3) * 0.05);
-      p.y = this.street.height(p.x, p.z) + 0.012;
+      p.y = this.show.place.height(p.x, p.z) + 0.012;
       pts.push(p);
     }
     pts.push(b);
@@ -200,9 +250,16 @@ export class Game {
       this.carried.carry(p, q);
     }
 
-    for (const id of this.net.update(show.now)) this.items.get(id)?.ignite();
+    for (const id of this.net.update(show.now)) if (this.items.get(id)?.ignite()) this.started();
     this.burnCords(dt);
-    for (const i of [...this.items.values()]) if (!i.update(dt)) this.drop(i);
+    for (const i of [...this.items.values()]) {
+      this.current = i;
+      show.actor = i.owner;
+      if (!i.update(dt)) this.drop(i);
+    }
+    this.current = null;
+    show.actor = 'jugador';
+    this.tally();
 
     if (this.carried && this.carried.state !== 'fuse') {
       this.carried.held = false;
@@ -212,8 +269,9 @@ export class Game {
     this.player.extra = [...this.items.values()].flatMap((i) => {
       const { x, z } = i.group.position;
       if (i.type === 'castillo') return [{ x0: x - 0.42, x1: x + 0.42, z0: z - 0.42, z1: z + 0.42 }];
-      if (i.type !== 'cascada') return [];
-      return [-2.1, 2.1].map((s) => {
+      const post = POST_X[i.type];
+      if (!post) return [];
+      return [-post, post].map((s) => {
         const p = i.world(s, 0, 0);
         return { x0: p.x - 0.06, x1: p.x + 0.06, z0: p.z - 0.06, z1: p.z + 0.06 };
       });
@@ -241,10 +299,10 @@ export class Game {
       const flat = Math.hypot(dir.x, dir.z) * far;
       const k = far * Math.min(1, (PLACE_REACH + SPECS[this.selected].room) / Math.max(flat, 0.001));
       const p = eye.clone().addScaledVector(dir, k);
-      p.y = this.street.height(p.x, p.z);
+      p.y = this.show.place.height(p.x, p.z);
       const room = SPECS[this.selected].room;
       const m = Math.max(0.2, room);
-      const free = !this.street.solids.some((b) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m);
+      const free = !this.show.place.solids.some((b) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m);
       const clear = [...this.items.values()].every((i) => i.state === 'spent' || i.held || i.group.position.distanceTo(p) > i.spec.room + room);
       this.spot = { p, ok: free && clear, taken: !clear };
     }
@@ -285,7 +343,11 @@ export class Game {
     if (this.held < (this.hands.sparkling ? HOLD / 2 : HOLD)) return;
     this.held = 0;
     this.holding = false;
-    if (this.target.ignite()) this.net.ignite(this.target.id, this.show.now);
+    if (this.target.ignite()) {
+      this.net.ignite(this.target.id, this.show.now);
+      this.chain = 0;
+      this.started();
+    }
   }
 
   private burnCords(dt: number) {
@@ -337,6 +399,7 @@ export class Game {
     const { show } = this;
     if (show.now < this.nextDemo) return;
     this.nextDemo = show.now + 0.9 + Math.random() * 1.5;
-    show.burst({ x: (Math.random() - 0.5) * 70, y: 44 + Math.random() * 34, z: -62 - Math.random() * 34 }, randomKind(), 0.8 + Math.random() * 0.3);
+    const a = this.show.place.cover.yaw + Math.PI + (Math.random() - 0.5) * 0.95, d = 62 + Math.random() * 34;
+    show.burst({ x: Math.sin(a) * d, y: 40 + Math.random() * 34, z: Math.cos(a) * d }, randomKind(), 0.8 + Math.random() * 0.3);
   }
 }

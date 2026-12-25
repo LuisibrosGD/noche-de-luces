@@ -3,7 +3,8 @@ import { soundDelay } from '../core/hearing';
 
 export type SoundName =
   | 'boom' | 'bang' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'launch' | 'hiss' | 'crickets' | 'step' | 'click'
-  | 'whizz' | 'alarm' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap';
+  | 'whizz' | 'alarm' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
+  | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
 
 const noise = () => Math.random() * 2 - 1;
 type Synth = (t: number) => number;
@@ -44,7 +45,49 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
     });
     return (t) => all.reduce((s, v) => s + v(t), 0);
   };
+  /** Golpe de metal: varios tonos que se apagan a distinta velocidad. */
+  const metal = (parts: [number, number, number][]): Synth => {
+    const all = parts.map(([hz, amp, decay]) => ({ s: tone(), hz, amp, decay }));
+    return (t) => all.reduce((sum, p) => sum + p.s(p.hz) * p.amp * Math.exp(-t * p.decay), 0);
+  };
   return {
+    clank: [0.5, () => {
+      const m = metal([[1130, 0.4, 13], [1870, 0.35, 16], [2790, 0.3, 20], [4260, 0.2, 28], [610, 0.3, 18]]);
+      return (t) => m(t) + noise() * 0.5 * Math.exp(-t * 130);
+    }],
+    bell: [5, () => {
+      const m = metal([[131, 0.5, 0.55], [262, 0.5, 0.8], [314, 0.42, 1], [393, 0.22, 1.3], [524, 0.35, 1.5], [786, 0.16, 2.6], [1060, 0.12, 4]]);
+      return (t) => m(t) * Math.min(1, t * 400) * Math.min(1, (5 - t) * 2) + noise() * 0.12 * Math.exp(-t * 60);
+    }],
+    splash: [0.9, () => {
+      const lp = lowpass();
+      return (t) => { const n = noise(); return (n - lp(n, 700)) * Math.exp(-t * 6) * Math.min(1, t * 60); };
+    }],
+    rain: [2.6, () => {
+      const lp = lowpass(), hi = lowpass();
+      let e = 0;
+      return () => {
+        const n = noise();
+        if (Math.random() < 260 / rate) e = Math.random() * 0.5;
+        e *= Math.exp(-1100 / rate);
+        const x = hi(n, 6500);
+        return (x - lp(x, 900)) * 0.5 + noise() * e * 0.4;
+      };
+    }],
+    wind: [6, () => {
+      const lp = lowpass(), lp2 = lowpass();
+      return (t) => {
+        const g = 0.55 + 0.3 * Math.sin((t / 6) * Math.PI * 2) + 0.15 * Math.sin((t / 6) * Math.PI * 6 + 1);
+        return lp2(lp(noise(), 240 + 420 * g), 900) * 4 * g;
+      };
+    }],
+    sea: [8, () => {
+      const lp = lowpass(), low = lowpass();
+      return (t) => {
+        const k = t / 8, wave = Math.exp(-((k - 0.35) ** 2) * 28), back = Math.exp(-((k - 0.62) ** 2) * 18);
+        return lp(noise(), 500 + 3600 * wave) * (0.16 + 1.1 * wave) + low(noise(), 1700) * back * 0.55;
+      };
+    }],
     whizz: [1.6, () => {
       const a = tone(), lp = lowpass();
       return (t) => {
@@ -155,6 +198,9 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
 /** Sonidos cuyo volumen depende del azar de sus voces y conviene emparejar. */
 const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap']);
 
+/** Fondos y bucles de ruido, que hay que coser para que no chasqueen. */
+const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea']);
+
 export interface LoopHandle {
   move(p: Vec): void;
   level(v: number): void;
@@ -172,6 +218,12 @@ export class Audio {
   private master!: GainNode;
   private muffle!: BiquadFilterNode;
   private echo!: ConvolverNode;
+  private echoLevel!: GainNode;
+  private reverb = 1;
+  /** Fondos del lugar actual; los del clima van aparte. */
+  private local: SoundName[] = [];
+  private wanted = new Map<SoundName, number>();
+  private beds = new Map<SoundName, GainNode>();
   private volume = 0.8;
   private ear: Vec = { x: 0, y: 0, z: 0 };
   private voices = 0;
@@ -186,7 +238,7 @@ export class Audio {
       const f = make();
       for (let i = 0; i < d.length; i++) d[i] = f(i / ctx.sampleRate);
       if (LEVELED.has(name)) this.normalize(d);
-      if (name === 'hiss') this.seam(d, Math.floor(ctx.sampleRate * 0.1));
+      if (SEAMED.has(name)) this.seam(d, Math.floor(ctx.sampleRate * 0.1));
       this.buffers.set(name as SoundName, b);
     }
     const comp = ctx.createDynamicsCompressor();
@@ -201,7 +253,8 @@ export class Audio {
     this.muffle.frequency.value = 20000;
     this.echo = ctx.createConvolver();
     this.echo.buffer = this.streetEcho(ctx);
-    this.echo.connect(this.muffle);
+    this.echoLevel = ctx.createGain();
+    this.echo.connect(this.echoLevel).connect(this.muffle);
     this.muffle.connect(comp);
     // Tope suave: por fuerte que sea el show, la salida nunca pasa de 1 y no cruje.
     const drive = ctx.createGain();
@@ -211,13 +264,42 @@ export class Audio {
     comp.connect(drive).connect(limit).connect(this.master);
     this.master.connect(ctx.destination);
 
-    const bed = ctx.createBufferSource();
-    bed.buffer = this.buffers.get('crickets')!;
-    bed.loop = true;
-    const g = ctx.createGain();
-    g.gain.value = 0.022;
-    bed.connect(g).connect(this.muffle);
-    bed.start();
+    for (const [name, gain] of this.wanted) this.bed(name, gain);
+    this.space(this.reverb);
+  }
+
+  /** Sonido de fondo continuo, sin lugar; con 0 se apaga. Puede pedirse antes de `start`. */
+  bed(name: SoundName, gain: number) {
+    this.wanted.set(name, gain);
+    const ctx = this.ctx;
+    if (!ctx) return;
+    let g = this.beds.get(name);
+    if (!g) {
+      if (gain === 0) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.buffers.get(name)!;
+      src.loop = true;
+      if (SEAMED.has(name)) src.loopStart = 0.1;
+      g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(g).connect(this.muffle);
+      src.start();
+      this.beds.set(name, g);
+    }
+    g.gain.setTargetAtTime(gain, ctx.currentTime, 0.6);
+  }
+
+  /** Cambia los fondos propios de un lugar y cuánto rebota el sonido en él. */
+  scene(beds: [SoundName, number][], echo: number) {
+    for (const name of this.local) this.bed(name, 0);
+    this.local = beds.map(([name]) => name);
+    for (const [name, gain] of beds) this.bed(name, gain);
+    this.space(echo);
+  }
+
+  private space(echo: number) {
+    this.reverb = echo;
+    if (this.ctx) this.echoLevel.gain.setTargetAtTime(echo, this.ctx.currentTime, 0.2);
   }
 
   /** Lleva la muestra más fuerte a 0.85 sin deformar el sonido. */

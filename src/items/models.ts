@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { seeded } from '../core/random';
+import { createPerson } from '../world/people';
 import { canvasTexture } from '../world/textures';
 
-export const TYPES = ['petardo', 'bengala', 'volcan', 'cohete', 'candela', 'torta', 'buscapies', 'trompo', 'paloma', 'cascada', 'castillo'] as const;
+export const TYPES = ['petardo', 'bengala', 'volcan', 'cohete', 'candela', 'torta', 'buscapies', 'trompo', 'paloma', 'cascada', 'castillo', 'bote', 'cantoya', 'pinata', 'torito'] as const;
 export type ItemType = (typeof TYPES)[number];
 
 export interface Spec {
@@ -16,6 +18,9 @@ export interface Spec {
   /** A qué distancia prefieren estar los vecinos cuando arde. */
   scare: number;
 }
+
+/** Artículos con dos postes que estorban el paso, y a qué distancia del centro están. */
+export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata: 1.35 };
 
 /** Lo que se puede encender en la mano y aventar. */
 export const THROWABLE: readonly ItemType[] = ['petardo', 'buscapies', 'paloma'];
@@ -32,6 +37,10 @@ export const SPECS: Record<ItemType, Spec> = {
   paloma: { name: 'Paloma', fuse: 3.8, fuseFrom: [0, 0.04, 0.08], fuseTo: [0.03, 0.08, 0.17], room: 0.14, scare: 7 },
   cascada: { name: 'Cascada', fuse: 3.4, fuseFrom: [0, 2.95, 0.02], fuseTo: [0, 0.95, 0.06], room: 2.2, scare: 3.4 },
   castillo: { name: 'Castillo de feria', fuse: 5, fuseFrom: [0.3, 0.95, 0.3], fuseTo: [0.5, 0.62, 0.5], room: 1.2, scare: 5.5 },
+  bote: { name: 'Bote volador', fuse: 3, fuseFrom: [0.06, 0.02, 0], fuseTo: [0.17, 0.06, 0.03], room: 0.12, scare: 4 },
+  cantoya: { name: 'Globo de Cantoya', fuse: 1.4, fuseFrom: [0, 0.07, 0], fuseTo: [0.22, 0.05, 0.05], room: 0.36, scare: 0.9 },
+  pinata: { name: 'Piñata con cohetes', fuse: 3.2, fuseFrom: [0, 1.5, 0], fuseTo: [0.04, 1.12, 0.06], room: 1.5, scare: 4 },
+  torito: { name: 'Torito', fuse: 3, fuseFrom: [0, 1.45, -0.98], fuseTo: [0.05, 1.12, -1.05], room: 0.6, scare: 3.6 },
 };
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -143,6 +152,18 @@ function materials() {
         x += n + 4;
       }
     }) }),
+    can: mat({ map: label(512, 256, ['#2c7d3f', '#165028'], 'CHILES', '#fff2b0', stars('rgba(230,60,40,.85)', 14)), side: THREE.DoubleSide, roughness: 0.4, metalness: 0.25 }),
+    lantern: new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x6a4a3a, side: THREE.DoubleSide }),
+    rib: new THREE.LineBasicMaterial({ color: 0x3a1c0c }),
+    fringe: mat({ roughness: 0.95, map: canvasTexture(256, 256, (g, w, h) => {
+      const c = ['#e0267f', '#f3b41f', '#1fa892', '#7d38b8', '#e85a1f'];
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = c[i % 5];
+        g.fillRect(0, (i * h) / 16, w, h / 16);
+        g.fillStyle = 'rgba(0,0,0,.28)';
+        for (let x = 0; x < w; x += 7) g.fillRect(x, (i * h) / 16 + 5, 1.6, h / 16);
+      }
+    }) }),
     bamboo: mat({ color: 0xb8975a }),
     knot: mat({ color: 0x7d6236 }),
     flags: ['#d9267a', '#f2b01e', '#1d9e8a', '#7a35b0', '#e2541d'].map((c) => mat({ color: c, side: THREE.DoubleSide })),
@@ -237,6 +258,65 @@ function castle(g: THREE.Group, m: ReturnType<typeof materials>) {
   g.add(crown);
 }
 
+/** Hacia dónde apunta cada pico de la piñata. */
+export const CONES: [number, number, number][] = [
+  [0, 1, 0], [0, -1, 0], ...Array.from({ length: 5 }, (_, i): [number, number, number] => [Math.cos((i / 5) * Math.PI * 2), 0, Math.sin((i / 5) * Math.PI * 2)]),
+];
+
+/** Globo de papel: forma de pera al revés, abierta abajo. */
+function lantern() {
+  const pts = [[0.17, 0], [0.24, 0.12], [0.315, 0.36], [0.335, 0.58], [0.3, 0.78], [0.2, 0.9], [0.001, 0.95]];
+  const g = new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(22), 8);
+  const p = g.attributes.position;
+  const c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    // Más claro cerca de la flama y con los gajos marcados.
+    const y = p.getY(i) / 0.95, k = (1.15 - 0.72 * y) * 0.95;
+    c.set([k, k * (1 - 0.18 * y), k * (1 - 0.35 * y)], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+/** Toro de carrizo y papel que se carga sobre la cabeza; mira hacia +z. */
+function bull(m: ReturnType<typeof materials>) {
+  const g = new THREE.Group();
+  g.name = 'toro';
+  g.position.y = 1.5;
+  const paper = mat({ color: 0xb5202c, roughness: 0.9 }), dark = mat({ color: 0x1b1216 }), white = mat({ color: 0xf0e8d8 });
+  g.add(mesh(new THREE.CapsuleGeometry(0.31, 0.72, 10, 22).rotateX(Math.PI / 2).scale(1, 0.92, 1), paper, 0, 0.06));
+  for (let i = 0; i < 6; i++) {
+    const z = -0.48 + i * 0.19;
+    g.add(mesh(new THREE.TorusGeometry(0.315, 0.022, 6, 26).scale(1, 0.92, 1), m.flags[i % 5], 0, 0.06, z));
+  }
+  const head = new THREE.Group();
+  head.position.set(0, 0.12, 0.82);
+  head.add(mesh(new THREE.SphereGeometry(0.19, 20, 14).scale(1, 1, 1.15), paper), mesh(new THREE.CapsuleGeometry(0.105, 0.08, 8, 14).rotateX(Math.PI / 2), white, 0, -0.07, 0.2));
+  for (const s of [-1, 1]) {
+    head.add(mesh(new THREE.SphereGeometry(0.036, 12, 9), white, s * 0.09, 0.07, 0.175), mesh(new THREE.SphereGeometry(0.02, 10, 8), dark, s * 0.095, 0.07, 0.208));
+    head.add(mesh(new THREE.SphereGeometry(0.02, 8, 6), dark, s * 0.045, -0.06, 0.335));
+    const horn = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.1, 0.12], [0.24, 0.16], [0.31, 0.26], [0.27, 0.38]].map(([x, y]) => new THREE.Vector3(s * x, y, 0))), 14, 0.026, 8), white);
+    const ear = mesh(new THREE.SphereGeometry(0.06, 10, 8).scale(1.5, 0.6, 0.5), paper, s * 0.22, 0.06, -0.03);
+    head.add(horn, ear);
+    const wheel = mesh(new THREE.TorusGeometry(0.2, 0.014, 6, 24).rotateY(Math.PI / 2), m.bamboo, s * 0.36, 0.1);
+    const cross = mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.4, 6), m.knot, s * 0.36, 0.1), cross2 = cross.clone();
+    cross2.rotation.x = Math.PI / 2;
+    g.add(wheel, cross, cross2);
+  }
+  g.add(head);
+  const tail = mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.5, 8), paper, 0, 0.02, -0.76);
+  tail.rotation.x = 0.35;
+  g.add(tail);
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {
+    const f = mesh(new THREE.ConeGeometry(0.055, 0.17, 3), m.flags[(i + (s > 0 ? 2 : 0)) % 5], s * 0.29, -0.2, -0.5 + i * 0.125);
+    f.rotation.x = Math.PI;
+    f.scale.x = 0.15;
+    g.add(f);
+  }
+  for (let i = 0; i < 3; i++) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), i % 2 ? m.runner : m.red, 0, 0.42, -0.28 + i * 0.18));
+  return g;
+}
+
 export function buildModel(type: ItemType): THREE.Group {
   const m = M();
   const g = new THREE.Group();
@@ -297,6 +377,75 @@ export function buildModel(type: ItemType): THREE.Group {
     case 'castillo':
       castle(g, m);
       break;
+    case 'bote': {
+      const can = new THREE.Group();
+      can.name = 'bote';
+      can.add(
+        mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.2, 24, 1, true).rotateY(-Math.PI / 2), m.can, 0, 0.115),
+        mesh(new THREE.CylinderGeometry(0.0755, 0.0755, 0.012, 24), m.tin, 0, 0.212),
+        mesh(new THREE.TorusGeometry(0.076, 0.005, 6, 26).rotateX(Math.PI / 2), m.tin, 0, 0.016),
+        mesh(new THREE.TorusGeometry(0.076, 0.005, 6, 26).rotateX(Math.PI / 2), m.tin, 0, 0.215),
+      );
+      g.add(can, mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 10), m.red, 0.06, 0.012));
+      break;
+    }
+    case 'cantoya': {
+      const paper = mesh(lantern(), m.lantern, 0, 0.06);
+      paper.name = 'papel';
+      // Varillas que marcan los gajos del papel.
+      const ribs: number[] = [];
+      const p = paper.geometry.attributes.position, rows = 23;
+      for (let c = 0; c < 8; c++) for (let r = 0; r < rows - 1; r++) for (const i of [c * rows + r, c * rows + r + 1]) ribs.push(p.getX(i) * 1.004, p.getY(i), p.getZ(i) * 1.004);
+      paper.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ribs, 3)), m.rib));
+      paper.castShadow = false;
+      g.add(paper, mesh(new THREE.TorusGeometry(0.17, 0.006, 6, 24).rotateX(Math.PI / 2), m.wire, 0, 0.06));
+      for (const a of [0, Math.PI / 2]) g.add(mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.34, 4).rotateZ(Math.PI / 2).rotateY(a), m.wire, 0, 0.06));
+      g.add(mesh(new THREE.BoxGeometry(0.06, 0.03, 0.06), m.paper, 0, 0.07));
+      break;
+    }
+    case 'pinata': {
+      for (const s of [-1, 1]) {
+        g.add(mesh(new THREE.CylinderGeometry(0.028, 0.036, 3.2, 10), m.bamboo, s * POST_X.pinata!, 1.6));
+        for (const y of [0.8, 1.6, 2.4]) g.add(mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.03, 10), m.knot, s * POST_X.pinata!, y));
+        g.add(mesh(new THREE.BoxGeometry(0.1, 0.07, 0.9), m.knot, s * POST_X.pinata!, 0.035));
+      }
+      g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, POST_X.pinata! * 2 + 0.2, 8).rotateZ(Math.PI / 2), m.bamboo, 0, 3.15));
+      g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.72, 5), m.stick, 0, 2.79));
+      const star = new THREE.Group();
+      star.name = 'pinata';
+      star.position.y = 2.05;
+      star.add(mesh(new THREE.SphereGeometry(0.29, 22, 16), m.fringe));
+      CONES.forEach((d, i) => {
+        const spike = new THREE.Group();
+        spike.name = `pico${i}`;
+        const dir = new THREE.Vector3(...d);
+        const cone = mesh(new THREE.ConeGeometry(0.135, 0.44, 18), m.flags[i % 5]);
+        cone.position.copy(dir).multiplyScalar(0.46);
+        cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        spike.add(cone);
+        for (let j = 0; j < 7; j++) {
+          const strip = mesh(new THREE.PlaneGeometry(0.02, 0.17), m.flags[(i + j + 1) % 5]);
+          strip.position.copy(dir).multiplyScalar(0.7).add(new THREE.Vector3(Math.cos(j) * 0.025, -0.08, Math.sin(j) * 0.025));
+          strip.rotation.y = j;
+          spike.add(strip);
+        }
+        star.add(spike);
+      });
+      g.add(star);
+      break;
+    }
+    case 'torito': {
+      const fig = createPerson(seeded(5), false, 3);
+      fig.root.name = 'cargador';
+      fig.root.userData.figure = fig;
+      fig.root.scale.setScalar(0.98);
+      for (const a of fig.arms) {
+        a.shoulder.rotation.set(-2.75, 0, a.side * 0.12);
+        a.elbow.rotation.x = -0.35;
+      }
+      g.add(fig.root, bull(m));
+      break;
+    }
     case 'bengala':
       break;
   }

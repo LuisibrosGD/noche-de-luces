@@ -37,7 +37,7 @@ export interface Spark {
 
 const vertex = /* glsl */ `
 attribute vec4 a0, a1, a2, a3, a4, a5, a6;
-uniform float uTime, uScale, uMinRadius;
+uniform float uTime, uScale, uMinRadius, uFloor;
 uniform vec2 uHalf;
 varying vec2 vP, vA, vB;
 varying float vR, vHead, vTail;
@@ -53,10 +53,10 @@ void main() {
   if (headAge < 0.0 || headAge > min(life - a6.y, a6.x)) return;
   float tailAge = max(age - a4.z, 0.0);
 
-  vec3 head = trajectory(a0.xyz, a1.xyz, headAge, a3.w, a4.x);
-  vec3 tail = trajectory(a0.xyz, a1.xyz, tailAge, a3.w, a4.x);
-  head.y = max(head.y, 0.03);
-  tail.y = max(tail.y, 0.03);
+  vec3 head = trajectory(a0.xyz, a1.xyz, headAge, a3.w, a4.x, a6.zw);
+  vec3 tail = trajectory(a0.xyz, a1.xyz, tailAge, a3.w, a4.x, a6.zw);
+  head.y = max(head.y, uFloor);
+  tail.y = max(tail.y, uFloor);
   vec4 ch = projectionMatrix * viewMatrix * vec4(head, 1.0);
   vec4 ct = projectionMatrix * viewMatrix * vec4(tail, 1.0);
   if (ch.w < 0.06) return;
@@ -109,8 +109,9 @@ void main() {
 export class Sparks {
   readonly mesh: THREE.Mesh;
   private buf: ParticleBuffer;
-  private uniforms = {
+  readonly uniforms = {
     uTime: { value: 0 },
+    uFloor: { value: 0.03 },
     uScale: { value: 500 },
     uMinRadius: { value: 1.6 },
     uHalf: { value: new THREE.Vector2(500, 500) },
@@ -148,7 +149,7 @@ export class Sparks {
       const hit = this.world.path(part.p, part.v, left, air);
       if (!hit) break;
       this.write({ ...part, cut: hit.t });
-      if (bounces === 2) return;
+      if (bounces === 2 || (hit.p.y < 0.05 && this.world.water?.(hit.p.x, hit.p.z))) return;
       const n = hit.n;
       part = {
         ...part,
@@ -179,7 +180,7 @@ export class Sparks {
       d[o + 18] = (trail * (i + 1)) / segments;
       d[o + 19] = trail;
       d[o + 20] = seed; d[o + 21] = s.flicker ?? Flicker.None; d[o + 22] = s.turn ?? 0.5; d[o + 23] = s.pull ?? 0;
-      d[o + 24] = s.cut ?? 1e6; d[o + 25] = s.aged ?? 0;
+      d[o + 24] = s.cut ?? 1e6; d[o + 25] = s.aged ?? 0; d[o + 26] = WIND.x; d[o + 27] = WIND.z;
     }
   }
 

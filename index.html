@@ -12,6 +12,9 @@
 
 <div id="hud" hidden>
   <div id="cross"></div>
+  <div id="big"></div>
+  <div id="clock"></div>
+  <div id="goals" hidden></div>
   <div id="toast" role="status"></div>
   <div id="hint"></div>
   <div id="bar"></div>
@@ -20,21 +23,32 @@
 <main id="menu">
   <div class="panel">
     <h1>Noche de Luces</h1>
-    <p class="lead" id="lead">La calle es tuya y la pirotecnia no se acaba.</p>
-    <button id="play">Salir a la calle</button>
+    <p class="lead" id="lead">La noche es tuya y la pirotecnia no se acaba.</p>
+    <fieldset id="place"><legend>Lugar</legend></fieldset>
+    <fieldset id="weather"><legend>Clima</legend></fieldset>
+    <div class="go">
+      <button id="play">Empezar</button>
+      <button id="midnight" class="quiet">Adelantar a las doce</button>
+    </div>
+    <p class="when" id="when"></p>
+    <details id="help" open><summary>Controles</summary>
     <dl class="keys">
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>caminar, con <kbd>Shift</kbd> corres</dd></div>
       <div><dt><kbd>Espacio</kbd></dt><dd>saltar</dd></div>
-      <div><dt><kbd>1</kbd> a <kbd>0</kbd> y <kbd>C</kbd></dt><dd>elegir pirotecnia, o la rueda del mouse</dd></div>
+      <div><dt><kbd>1</kbd> a <kbd>0</kbd>, <kbd>C</kbd> a <kbd>M</kbd></dt><dd>elegir pirotecnia, o la rueda del mouse</dd></div>
       <div><dt><kbd>Clic</kbd></dt><dd>colocar en el suelo</dd></div>
       <div><dt><kbd>E</kbd></dt><dd>mantener para encender la mecha</dd></div>
       <div><dt><kbd>F</kbd></dt><dd>mantener para encender en la mano, soltar para aventar</dd></div>
       <div><dt><kbd>Clic derecho</kbd></dt><dd>unir mechas para armar tu show</dd></div>
-      <div><dt><kbd>X</kbd> <kbd>R</kbd></dt><dd>quitar uno, limpiar la calle</dd></div>
+      <div><dt><kbd>X</kbd> <kbd>R</kbd></dt><dd>quitar uno, limpiar todo</dd></div>
+      <div><dt><kbd>T</kbd></dt><dd>ver los retos</dd></div>
     </dl>
+    </details>
+    <details id="list"><summary></summary><ul class="goals"></ul></details>
     <div class="settings">
       <label>Volumen <input id="volume" type="range" min="0" max="1" step="0.01"></label>
       <label>Sensibilidad del mouse <input id="sense" type="range" min="0.3" max="2.5" step="0.05"></label>
+      <label>Los vecinos también encienden <input id="hosts" type="checkbox" checked></label>
     </div>
   </div>
 </main>

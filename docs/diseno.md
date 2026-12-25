@@ -2,11 +2,12 @@
 
 **Para qué:** vivir la experiencia de encender pirotecnia sin gastar en la real.
 
-**Qué es:** un juego 3D en primera persona, de noche, en una calle de barrio con luces navideñas.
+**Qué es:** un juego 3D en primera persona, de noche, en temporada navideña.
+Hay cuatro lugares: calle, plaza, playa y azotea; y tres climas: despejado, viento y llovizna.
 Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos para alejarse.
 
 **Artículos:** petardo, luz de bengala (en la mano), volcán, cohete, candela romana, torta de varios tiros,
-buscapiés, trompo, paloma, cascada y castillo de feria.
+buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes y torito.
 
 **Reglas**
 - Todo es gratis e ilimitado: sin monedas, niveles ni derrota.
@@ -16,6 +17,10 @@ buscapiés, trompo, paloma, cascada y castillo de feria.
 - Las chispas rebotan en paredes, autos y árboles; un cohete que choca estalla ahí mismo.
 - Los vecinos miran, aplauden, se asustan y se apartan de lo encendido. Nunca salen lastimados.
 - Los estallidos fuertes hacen ladrar a los perros y disparan las alarmas de los autos cercanos.
+- Los vecinos también encienden lo suyo y contestan desde lejos. Se puede apagar en el menú.
+- El viento se lleva humo, chispas, cohetes y globos. La llovizna deja charcos que reflejan.
+- El Año Nuevo sigue el reloj real: campanadas, abrazos y todo el barrio lanzando. También se puede adelantar.
+- Hay 12 retos opcionales; no dan ni quitan nada.
 - Muy cerca de un estallido tiembla la pantalla y zumban los oídos, sin daño.
 
 **Fuera de esta versión:** celular, multijugador, puntaje.
@@ -25,9 +30,4 @@ buscapiés, trompo, paloma, cascada y castillo de feria.
 - Godot: motor completo y exporta a .exe; hay que instalarlo y ajustar en su editor.
 - Unreal / Unity: máximo realismo; demasiado pesados para este juego.
 
-**Cómo está hecho**
-- `src/core`: reglas puras, sin gráficos, con pruebas en `tests`.
-- `src/engine`: chispas y humo en la GPU, luces, sonido generado por código.
-- `src/world`: la calle, las casas y el cielo.
-- `src/items`: los artículos, sus mechas y los estallidos.
-- `src/crowd.ts`: vecinos, perros y alarmas; reaccionan a lo que avisa `src/items/show.ts`.
+**Cómo está hecho:** [arquitectura.md](arquitectura.md). **Cómo agregarle cosas:** [ampliar.md](ampliar.md).

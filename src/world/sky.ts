@@ -6,7 +6,8 @@ export function createSky() {
     uGlow: { value: new THREE.Color(0, 0, 0) },
     uGlowDir: { value: new THREE.Vector3(0, 1, 0) },
     uTime: { value: 0 },
-    uPixel: { value: 1 },
+    /** Nublado: 0 despejado, 1 cubierto. */
+    uCloud: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -22,7 +23,7 @@ export function createSky() {
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       uniform vec3 uGlow, uGlowDir;
-      uniform float uTime;
+      uniform float uTime, uCloud;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float ridge(float a) {
         return 0.105 + 0.035 * sin(a * 3.0 + 1.0) + 0.022 * sin(a * 7.0) + 0.009 * sin(a * 17.0 + 2.0) + 0.004 * sin(a * 41.0);
@@ -41,7 +42,13 @@ export function createSky() {
           float dist = length(fract(sp) - o);
           float tw = 0.75 + 0.25 * sin(uTime * (1.5 + s * 4.0) + s * 90.0);
           float mag = pow(hash(cell + 1.3), 5.0) * 1.1 + 0.1;
-          c += vec3(0.85, 0.9, 1.0) * mag * tw * smoothstep(0.075, 0.0, dist) * smoothstep(0.1, 0.45, h);
+          c += vec3(0.85, 0.9, 1.0) * mag * tw * smoothstep(0.075, 0.0, dist) * smoothstep(0.1, 0.45, h) * (1.0 - uCloud);
+        }
+
+        if (uCloud > 0.01) {
+          vec2 q = d.xz / (h + 0.22) * 1.6 + uTime * 0.02;
+          float n = 0.5 + 0.22 * sin(q.x * 1.7 + sin(q.y * 1.3)) + 0.16 * sin(q.y * 3.1 + sin(q.x * 2.3) * 1.4) + 0.08 * sin(q.x * 6.1 + q.y * 4.7);
+          c = mix(c, vec3(0.03, 0.026, 0.036) * (0.6 + n) + uGlow * n * 0.22, uCloud * 0.85);
         }
 
         vec3 md = normalize(vec3(0.55, 0.62, 0.42));
@@ -49,7 +56,7 @@ export function createSky() {
         float disc = smoothstep(0.99955, 0.99968, m);
         vec3 q = d - md;
         float crater = 0.82 + 0.18 * sin(q.x * 260.0 + 1.0) * sin(q.y * 210.0 + 2.0);
-        c = mix(c, vec3(1.0, 0.95, 0.84) * 0.95 * crater, disc);
+        c = mix(c, vec3(1.0, 0.95, 0.84) * 0.95 * crater, disc * (1.0 - uCloud * 0.97));
         c += vec3(0.5, 0.55, 0.75) * (0.06 * exp((m - 1.0) * 900.0) + 0.02 * exp((m - 1.0) * 60.0));
 
         c += uGlow * (0.12 + 0.88 * exp((dot(d, uGlowDir) - 1.0) * 5.0));

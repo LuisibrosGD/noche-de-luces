@@ -15,7 +15,11 @@ import { Show } from './items/show';
 import { Player } from './player';
 import { KEYS, Ui } from './ui';
 import { createSky } from './world/sky';
-import { createStreet } from './world/street';
+import { NewYear } from './newYear';
+import { Challenges } from './core/challenges';
+import { PLACES } from './world/places';
+import type { Place, PlaceId } from './world/place';
+import { Weather, WEATHERS, type WeatherId } from './world/weather';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const ui = new Ui();
@@ -37,19 +41,45 @@ function boot() {
   const lights = new Lights(smoke, () => { renderer.shadowMap.needsUpdate = true; });
   const audio = new Audio();
   const sky = createSky();
-  const street = createStreet();
-  const show = new Show(sparks, smoke, lights, audio, street.obstacles);
-  scene.add(sky.mesh, street.group, lights.group, smoke.mesh, sparks.mesh);
+  const show = new Show(sparks, smoke, lights, audio);
+  const weather = new Weather(audio, smoke);
+  scene.add(sky.mesh, weather.group, lights.group, smoke.mesh, sparks.mesh);
 
-  const player = new Player(camera, street.solids);
+  const player = new Player(camera);
   player.onStep = (p) => audio.play('step', { x: p.x, y: 0, z: p.z }, { gain: 0.16, echo: 0.05 });
   player.onLand = (p) => audio.play('step', { x: p.x, y: 0, z: p.z }, { gain: 0.42, rate: 0.8, echo: 0.08 });
   show.onBlast = (shake, ringing) => {
     player.addShake(shake);
     audio.ring(ringing);
   };
-  const crowd = new Crowd(scene, street, show);
-  const game = new Game(scene, camera, show, player, street, ui);
+  const crowd = new Crowd(scene, show);
+  const game = new Game(scene, camera, show, player, ui);
+  crowd.lend = (type, x, z) => game.lend(type, x, z);
+  crowd.vacant = (x, z, room) => game.vacant(x, z, room);
+  const newYear = new NewYear(show, crowd, game, ui);
+
+  // --- Lugares ---
+  const built = new Map<PlaceId, Place>();
+  let place!: Place;
+  const enter = (id: PlaceId) => {
+    if (place) {
+      game.clear();
+      newYear.stop();
+      scene.remove(place.group);
+      // Adelanta el reloj para que las chispas y el humo del lugar anterior ya se hayan apagado.
+      show.now += 40;
+    }
+    let next = built.get(id);
+    if (!next) built.set(id, (next = PLACES[id].create()));
+    place = next;
+    scene.add(place.group);
+    show.enter(place);
+    player.enter(place);
+    weather.enter(place);
+    crowd.enter();
+    renderer.shadowMap.needsUpdate = true;
+    ui.markPlace(id);
+  };
 
   // --- Imagen ---
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -65,6 +95,7 @@ function boot() {
     renderer.setSize(innerWidth, innerHeight, false);
     composer.setPixelRatio(ratio);
     composer.setSize(innerWidth, innerHeight);
+    weather.resize(innerWidth * ratio, innerHeight * ratio);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   };
@@ -77,14 +108,47 @@ function boot() {
   })();
   ui.volume.value = String(saved.volume ?? 0.8);
   ui.sense.value = String(saved.sense ?? 1);
+  ui.hosts.checked = saved.hosts ?? true;
+  const goals = new Challenges(Array.isArray(saved.goals) ? saved.goals : []);
+  game.places = Array.isArray(saved.places) ? saved.places : [];
+  ui.goals(goals);
+  enter(saved.place in PLACES ? saved.place : 'calle');
+  weather.set(saved.weather in WEATHERS ? saved.weather : 'despejado');
+  ui.markWeather(weather.kind);
   const applySettings = () => {
     audio.setVolume(+ui.volume.value);
+    crowd.lighting = ui.hosts.checked;
     try {
-      localStorage.setItem('noche-de-luces', JSON.stringify({ volume: +ui.volume.value, sense: +ui.sense.value }));
+      localStorage.setItem('noche-de-luces', JSON.stringify({
+        volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
+        place: place.id, weather: weather.kind, goals: goals.list, places: game.places,
+      }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
-  ui.volume.oninput = ui.sense.oninput = applySettings;
+  ui.volume.oninput = ui.sense.oninput = ui.hosts.onchange = applySettings;
   applySettings();
+  ui.onPlace = (id) => {
+    enter(id as PlaceId);
+    if (mode === 'pause') player.update(0, show.now);
+    applySettings();
+  };
+  ui.onWeather = (id) => {
+    weather.set(id as WeatherId);
+    applySettings();
+  };
+  let toured = game.places.length;
+  show.onRecord = (id, value) => {
+    const won = goals.report(id, value);
+    if (won) {
+      ui.goals(goals);
+      ui.toast(`Reto cumplido: ${won.title}`);
+      audio.play('bell', { x: show.eye.x, y: show.eye.y + 2, z: show.eye.z }, { gain: 0.35, rate: 3, echo: 0.3 });
+    }
+    if (won || toured !== game.places.length) {
+      toured = game.places.length;
+      applySettings();
+    }
+  };
 
   // --- Entrar, pausar y controles ---
   let mode: 'cover' | 'play' | 'pause' = 'cover';
@@ -97,6 +161,8 @@ function boot() {
     ui.select(game.selected);
   };
   pick(3);
+
+  ui.showMenu(true, false);
 
   let everLocked = false;
   const capture = async (retry = true) => {
@@ -119,6 +185,10 @@ function boot() {
     ui.showMenu(false, false);
     ui.play.blur();
     void capture();
+  };
+  ui.midnight.onclick = () => {
+    ui.play.click();
+    newYear.rehearse();
   };
   const pause = () => {
     if (mode !== 'play') return;
@@ -151,13 +221,18 @@ function boot() {
     else if (e.code === 'Space') player.jump();
     else if (e.code === 'KeyF') game.grab();
     else if (e.code === 'KeyQ') game.link();
+    else if (e.code === 'KeyT') ui.toggleGoals();
     else if (e.code === 'KeyX') game.removeTarget();
     else if (e.code === 'KeyR' && !e.ctrlKey) {
       game.clear();
       crowd.hush();
     }
-    else if (/^(Digit|Numpad)\d$/.test(e.code) || e.code === 'KeyC') pick(KEYS.indexOf(e.code.slice(-1)));
-    else player.key(e.code, true);
+    else {
+      const name = /^(?:Digit|Numpad|Key)(\w)$/.exec(e.code)?.[1];
+      const item = TYPES.findIndex((t) => KEYS[t] === name);
+      if (item >= 0) pick(item);
+      else player.key(e.code, true);
+    }
   });
   addEventListener('keyup', (e) => {
     if (e.code === 'KeyE') game.hold(false);
@@ -196,17 +271,25 @@ function boot() {
     if (mode !== 'pause') {
       show.now += dt;
       if (mode === 'cover') {
-        camera.position.set(0.9, 1.75, 17);
-        camera.rotation.set(0.3 + Math.sin(show.now * 0.13) * 0.02, 0.1 + Math.sin(show.now * 0.09) * 0.05, 0, 'YXZ');
+        const c = place.cover;
+        camera.position.set(c.x, c.y, c.z);
+        camera.rotation.set(c.pitch + Math.sin(show.now * 0.13) * 0.02, c.yaw + Math.sin(show.now * 0.09) * 0.05, 0, 'YXZ');
         game.demo();
       } else player.update(dt, show.now);
       camera.updateMatrixWorld();
       show.eye.copy(camera.position);
       camera.getWorldDirection(forward);
+      show.gaze.copy(forward);
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       audio.listen(camera.position, forward, up);
       show.timeline.update(show.now);
-      if (mode === 'play') game.update(dt);
+      weather.update(dt, show.now, camera.position, lights.skyGlow);
+      if (mode === 'play') {
+        game.update(dt);
+        newYear.update(dt, new Date());
+      }
+      crowd.busy = mode !== 'play' || newYear.celebrating;
+      place.tick?.(show, dt);
       crowd.update(dt, game.threats(), camera.position);
       lights.update(show.now, camera.position);
       // Como el ojo: se cierra rápido ante mucha luz y se abre despacio.
@@ -214,13 +297,15 @@ function boot() {
       const pace = exposure < renderer.toneMappingExposure ? 9 : 1.6;
       renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-dt * pace));
       sky.uniforms.uTime.value = show.now;
+      sky.uniforms.uCloud.value = weather.wetness;
       sky.uniforms.uGlow.value.copy(lights.skyGlow);
       sky.uniforms.uGlowDir.value.copy(lights.skyDir);
       const h = renderer.domElement.height;
-      street.update(show.now, (camera.projectionMatrix.elements[5] * h) / 2);
+      place.update(show.now, (camera.projectionMatrix.elements[5] * h) / 2);
       smoke.update(show.now);
       sparks.update(show.now, camera, renderer.domElement.width, h);
     }
+    weather.reflect(renderer, scene, camera);
     composer.render(dt);
   };
 
@@ -241,7 +326,7 @@ function boot() {
 
   if (import.meta.env.DEV) {
     void import('./dev').then((m) => m.installDev({
-      THREE, renderer, scene, camera, show, game, crowd, player, frame, street, quality: () => STEPS[step],
+      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, place: () => place, quality: () => STEPS[step],
       setMode: (m2: typeof mode) => { mode = m2; ui.showMenu(m2 !== 'play', false); },
     }));
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec } from '../core/ballistics';
 import { LIGHT_COUNT } from './lights';
 import { ParticleBuffer } from './particleBuffer';
-import { TRAJECTORY_GLSL } from './trajectory';
+import { TRAJECTORY_GLSL, WIND } from './trajectory';
 
 export interface Puff {
   p: Vec;
@@ -35,7 +35,7 @@ void main() {
   float age = uTime - a0.w;
   if (age < 0.0 || age > a1.w) return;
   float t = age / a1.w;
-  vec3 c = trajectory(a0.xyz, a1.xyz, age, a3.w, a4.x);
+  vec3 c = trajectory(a0.xyz, a1.xyz, age, a3.w, a4.x, a4.yz);
   float size = a2.w + a5.w * age;
   float ang = a5.x + a5.y * age;
   vec2 q = mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * position.xy * size;
@@ -132,7 +132,7 @@ export class Smoke {
     const [d, o] = this.buf.next();
     const c = s.tint ?? 0.8;
     d.set([s.p.x, s.p.y, s.p.z, s.birth, s.v.x, s.v.y, s.v.z, s.life, c, c, c, s.size, 0, 0, 0,
-      Math.max(s.drag ?? 1.2, 0.01), s.gravity ?? -0.3, 0, 0, 0,
+      Math.max(s.drag ?? 1.2, 0.01), s.gravity ?? -0.3, WIND.x, WIND.z, 0,
       Math.random() * 6.28, (Math.random() - 0.5) * 0.5, s.alpha, s.grow], o);
   }
 

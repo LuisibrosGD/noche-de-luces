@@ -1,0 +1,49 @@
+# Noche de Luces
+
+Simulador de pirotecnia en primera persona, en el navegador. TypeScript estricto, Three.js, Vite, Vitest. Sin archivos de imagen ni de sonido: todo se genera por código.
+
+- Juego publicado: https://luisibrosgd.github.io/noche-de-luces/
+- Qué es y qué reglas sigue: [docs/diseno.md](docs/diseno.md)
+- Cómo funciona por dentro: [docs/arquitectura.md](docs/arquitectura.md)
+- Cómo agregar un artículo, lugar, reto, clima o sonido: [docs/ampliar.md](docs/ampliar.md)
+
+## Comandos
+
+```
+npm run dev      # juego en http://localhost:5173 (con window.dev para probar)
+npm test         # pruebas de las reglas
+npm run check    # tipos
+npm run build    # tipos, dist/ y "Noche de Luces.html"
+```
+
+Antes de dar algo por terminado: `npm test`, `npm run build` y verlo en el navegador, con la consola sin errores.
+
+## Reglas del juego
+
+- Todo es gratis e ilimitado. Sin dinero, niveles ni derrota; los retos son opcionales.
+- Nadie sale lastimado: los vecinos y perros se asustan o se apartan.
+- Textos en español de México, cortos y claros.
+
+## Reglas del código
+
+- Nombres de código en inglés; comentarios, textos y nombres de artículos en español.
+- `src/core` no importa Three.js ni toca el DOM. Toda regla que se pueda probar sin gráficos va ahí, con su prueba en `tests/`.
+- Los comentarios dicen por qué, no qué.
+- Un archivo por lugar en `src/world`; un efecto por función en `src/items`.
+
+## Lo que se rompe fácil
+
+- **Cada lugar tiene exactamente 5 luces fijas** (`PLACE_LIGHTS`). Con otro número Three.js recompila todos los materiales y el juego se congela al cambiar de lugar. `Kit.finish` lanza un error si no se cumple.
+- **Nunca se crean luces durante el juego.** Se piden a `show.lights` (`glow`, `flash`, `burst`), que reparte 6 fijas.
+- **La fórmula de la trayectoria está dos veces**: `src/core/ballistics.ts` y el GLSL de `src/engine/trajectory.ts`. Si cambia una, cambia la otra.
+- **`WIND` cambia a cada cuadro.** Lo que use el viento después de nacer debe guardar su copia: `{ ...WIND }`.
+- **Las chispas no se actualizan**: todo su recorrido, con rebotes, queda decidido en `sparks.emit`.
+- **El tiempo del juego es `show.now`**, no el reloj: se detiene en pausa. Lo que ocurre después va en `show.timeline.at(...)`, nunca en `setTimeout`.
+- **Lo que un artículo saque de su grupo** va en `it.extras`, y lo que suene en bucle se apaga en `it.stopEffect`; si no, se queda al limpiar con R.
+- El sonido de fondo del lugar se pide en `beds`; el del clima, en `weather.ts`. No se mezclan.
+
+## Publicar
+
+Cada push a `main` corre las pruebas y publica solo (`.github/workflows/publicar.yml`). `Noche de Luces.html` se guarda en el repositorio: hay que correr `npm run build` antes del commit.
+
+El repositorio es público: los commits van con el correo `noreply` de GitHub que ya está en la configuración local de git, no con uno personal.

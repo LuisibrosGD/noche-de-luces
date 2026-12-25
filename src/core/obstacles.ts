@@ -14,6 +14,10 @@ export class Obstacles {
   private cables: { a: Vec; b: Vec; r: number }[] = [];
   /** Por encima de esta altura no hay nada con qué chocar. */
   top = 0;
+  /** Hasta dónde llega el piso; null es sin fin. Más allá, como en una azotea, se cae. */
+  deck: { x0: number; x1: number; z0: number; z1: number } | null = null;
+  /** Dónde el suelo es agua: apaga en vez de rebotar. */
+  water: ((x: number, z: number) => boolean) | null = null;
 
   box(b: Block) {
     this.blocks.push(b);
@@ -37,7 +41,10 @@ export class Obstacles {
       if (f >= 0 && f <= 1 && (!best || f < best.f)) best = { f, n };
     };
     const d = { x: q.x - p.x, y: q.y - p.y, z: q.z - p.z };
-    if (d.y < 0 && p.y >= 0 && q.y <= 0) keep(p.y / -d.y, UP);
+    if (d.y < 0 && p.y >= 0 && q.y <= 0) {
+      const f = p.y / -d.y, x = p.x + d.x * f, z = p.z + d.z * f, k = this.deck;
+      if (!k || (x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1)) keep(f, UP);
+    }
 
     for (const b of this.blocks) {
       if ((p.x < b.x0 && q.x < b.x0) || (p.x > b.x1 && q.x > b.x1) || (p.z < b.z0 && q.z < b.z0) ||

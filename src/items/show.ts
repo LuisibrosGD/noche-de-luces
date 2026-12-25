@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { positionAt, type Vec } from '../core/ballistics';
 import { blastEffect, soundDelay } from '../core/hearing';
 import type { Obstacles } from '../core/obstacles';
+import type { ChallengeId } from '../core/challenges';
 import { Timeline } from '../core/timeline';
 import type { Audio } from '../engine/audio';
 import type { Lights } from '../engine/lights';
 import type { Smoke } from '../engine/smoke';
 import { Flicker, type RGB, type Sparks } from '../engine/sparks';
 import { WIND } from '../engine/trajectory';
+import type { Place } from '../world/place';
+import type { Item } from './item';
 import { any, C, mul, rnd, VIVID } from './palette';
 
 export type BurstKind = 'peonia' | 'crisantemo' | 'sauce' | 'anillo' | 'palmera' | 'crepitante' | 'corazon';
@@ -31,19 +34,59 @@ export class Show {
   now = 0;
   readonly timeline = new Timeline();
   readonly eye = new THREE.Vector3();
+  /** Hacia dónde mira el jugador. */
+  readonly gaze = new THREE.Vector3(0, 0, -1);
+  /** De quién es lo que está ocurriendo ahora. */
+  actor: Item['owner'] = 'jugador';
   /** Se llama con cuánto tiembla y cuánto zumba (0 a 1). */
   onBlast: (shake: number, ringing: number) => void = () => {};
   /** Avisos para quien mira: un estallido en el cielo y un tronido cualquiera. */
-  onSky: (p: Vec, scale: number) => void = () => {};
-  onNoise: (p: Vec, power: number) => void = () => {};
+  readonly onSky: ((p: Vec, scale: number) => void)[] = [];
+  readonly onNoise: ((p: Vec, power: number) => void)[] = [];
+  /** Una piñata soltó sus dulces. */
+  onCandy: (p: Vec) => void = () => {};
+  /** Un bote cayó tras subir `height` metros. */
+  onCan: (height: number, it: Item) => void = () => {};
+  /** Dónde están los niños que recogen dulces. */
+  pickers: () => Vec[] = () => [];
+  /** Hechos que pueden cumplir un reto; lo de los vecinos no cuenta. */
+  onRecord: (id: ChallengeId, value: number) => void = () => {};
+  private aloft = new Set<Item>();
+  private daring = 0;
+  place!: Place;
 
-  constructor(readonly sparks: Sparks, readonly smoke: Smoke, readonly lights: Lights, readonly audio: Audio, readonly world: Obstacles) {
-    sparks.world = world;
+  constructor(readonly sparks: Sparks, readonly smoke: Smoke, readonly lights: Lights, readonly audio: Audio) {}
+
+  get world(): Obstacles { return this.place.obstacles; }
+
+  enter(place: Place) {
+    this.place = place;
+    this.sparks.world = place.obstacles;
+    this.sparks.uniforms.uFloor.value = place.floor;
+    this.audio.scene(place.beds, place.echo);
+  }
+
+  record(id: ChallengeId, value: number, it?: Item) {
+    if (!it || it.owner === 'jugador') this.onRecord(id, value);
+  }
+
+  /** Lleva la cuenta de los globos que andan en el cielo. */
+  lifted(it: Item, up: boolean) {
+    if (up === this.aloft.has(it)) return;
+    if (up) this.aloft.add(it);
+    else this.aloft.delete(it);
+    this.record('globos', [...this.aloft].filter((i) => i.owner === 'jugador').length, it);
+  }
+
+  /** Segundos seguidos junto al torito. */
+  beside(it: Item, distance: number, dt: number) {
+    this.daring = distance < 4 ? this.daring + dt : 0;
+    this.record('torito', this.daring, it);
   }
 
   /** La sacudida llega con el sonido, no con la luz. */
   blast(p: Vec, power: number) {
-    this.onNoise(p, power);
+    this.onNoise.forEach((f) => f(p, power));
     const d = Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z);
     const e = blastEffect(d, power);
     if (e.shake < 0.01) return;
@@ -158,6 +201,6 @@ export class Show {
     this.puffs(p, Math.round(12 * q), { spread: 6 * q, speed: 6 * q, size: 5 * q, grow: 1.5, alpha: 0.16, life: 6 });
     this.audio.play('boom', p, { gain: 1.25 * q, rate: 1.25 - 0.25 * scale, reach: 90, echo: 0.6 });
     this.blast(p, 14 * scale);
-    this.onSky(p, scale);
+    this.onSky.forEach((f) => f(p, scale));
   }
 }

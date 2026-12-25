@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Jump } from './core/jump';
-import { ROAD, type Box } from './world/street';
+import type { Box, Place } from './world/place';
 
 const EYE = 1.62;
 const RADIUS = 0.28;
@@ -25,7 +25,19 @@ export class Player {
   private walked = 0;
   private shake = 0;
 
-  constructor(private camera: THREE.PerspectiveCamera, private solids: Box[]) {}
+  private place!: Place;
+
+  constructor(private camera: THREE.PerspectiveCamera) {}
+
+  enter(place: Place) {
+    this.place = place;
+    const { x, z, yaw } = place.spawn;
+    this.pos.set(x, 0, z);
+    this.yaw = yaw;
+    this.pitch = -0.12;
+    this.floor = place.height(x, z);
+    this.extra = [];
+  }
 
   key(code: string, down: boolean) {
     if (down) this.keys.add(code);
@@ -55,7 +67,7 @@ export class Player {
   private blocked(x: number, z: number) {
     const inside = (b: Box) => x > b.x0 - RADIUS && x < b.x1 + RADIUS && z > b.z0 - RADIUS && z < b.z1 + RADIUS;
     // Si algo se colocó encima del jugador, puede salir caminando.
-    return this.solids.some(inside) || this.extra.some((b) => inside(b) && !this.within(b));
+    return this.place.solids.some(inside) || this.extra.some((b) => inside(b) && !this.within(b));
   }
 
   update(dt: number, time: number) {
@@ -83,7 +95,7 @@ export class Player {
     const before = Math.floor(this.walked / 0.78);
     this.walked += pace * dt;
     if (Math.floor(this.walked / 0.78) !== before) this.onStep(this.pos);
-    this.floor += ((Math.abs(this.pos.x) > ROAD ? 0.15 : 0) - this.floor) * (1 - Math.exp(-dt * 14));
+    this.floor += (this.place.height(this.pos.x, this.pos.z) - this.floor) * (1 - Math.exp(-dt * 14));
     this.eye += ((this.crouch ? 1.02 : EYE) - this.eye) * (1 - Math.exp(-dt * 9));
     this.shake *= Math.exp(-dt * 3.2);
     const q = this.shake * this.shake;

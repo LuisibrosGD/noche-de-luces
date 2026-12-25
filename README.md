@@ -1,6 +1,6 @@
 # Noche de Luces
 
-Simulador de pirotecnia en 3D: sales a una calle de barrio, de noche, y enciendes todo lo que quieras sin gastar en la real.
+Simulador de pirotecnia en 3D: sales de noche a la calle, la plaza, la playa o la azotea y enciendes todo lo que quieras sin gastar en la real.
 
 **[Jugar en el navegador](https://luisibrosgd.github.io/noche-de-luces/)** (en computadora, con teclado y mouse)
 
@@ -12,16 +12,24 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 |---|---|
 | W A S D, Shift | Caminar, correr |
 | Espacio | Saltar |
-| 1 a 0 y C, o la rueda | Elegir pirotecnia |
+| 1 a 0, C, V, B, N, M, o la rueda | Elegir pirotecnia |
 | Clic | Colocar en el suelo |
 | E (mantener) | Encender la mecha |
 | F (mantener y soltar) | Encender en la mano y aventar |
 | Clic derecho | Unir mechas para armar un show |
-| X, R | Quitar uno, limpiar la calle |
+| X, R | Quitar uno, limpiar todo |
+| T | Ver los retos |
 
 ## Pirotecnia
 
-Petardo, bengala, volcán, cohete, candela romana, torta, buscapiés, trompo, paloma, cascada y castillo de feria.
+Petardo, bengala, volcán, cohete, candela romana, torta, buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes y torito.
+
+## Además
+
+- Clima despejado, con viento o con llovizna.
+- Vecinos que miran, se asustan y también encienden lo suyo.
+- Cuenta regresiva de Año Nuevo con el reloj real, o adelantada desde el menú.
+- 12 retos opcionales.
 
 ## Desarrollo
 
@@ -34,4 +42,4 @@ npm test
 npm run build
 ```
 
-Cada cambio en `main` se prueba y se publica solo en github.io. El diseño está en [docs/diseno.md](docs/diseno.md).
+Cada cambio en `main` se prueba y se publica solo en github.io. Más en [diseño](docs/diseno.md), [arquitectura](docs/arquitectura.md) y [cómo ampliarlo](docs/ampliar.md).

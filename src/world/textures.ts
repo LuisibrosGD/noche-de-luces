@@ -99,3 +99,55 @@ export function pool() {
     g.fillRect(0, 0, w, w);
   });
 }
+
+/** Adoquín de cantera en hiladas. */
+export function cobble() {
+  const r = seeded(31);
+  const t = canvasTexture(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#4a4540';
+    g.fillRect(0, 0, w, h);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 10; x++) {
+      const bw = w / 10, bh = h / 16, off = (y % 2) * bw * 0.5;
+      const v = 120 + r() * 58;
+      g.fillStyle = `rgb(${v},${v * (0.92 + r() * 0.04)},${v * (0.84 + r() * 0.06)})`;
+      for (const dx of [0, -w]) {
+        g.beginPath();
+        g.roundRect(x * bw + off + 3 + dx, y * bh + 3, bw - 6, bh - 6, 9);
+        g.fill();
+      }
+    }
+    blotches(g, w, h, r, 20, 'rgba(30,28,26,0.26)', 150);
+    grain(g, w, h, r, 40);
+  });
+  t.repeat.set(1 / 3.2, 1 / 3.2);
+  return t;
+}
+
+/** Arena con pisadas y ondas suaves. */
+export function sand() {
+  const r = seeded(37);
+  const t = canvasTexture(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#c9ad84';
+    g.fillRect(0, 0, w, h);
+    blotches(g, w, h, r, 46, 'rgba(120,92,60,0.2)', 90);
+    blotches(g, w, h, r, 40, 'rgba(255,236,200,0.2)', 80);
+    for (let i = 0; i < 210; i++) {
+      const x = r() * w, y = r() * h, s = 7 + r() * 9, a = r() * 7;
+      g.save();
+      g.translate(x, y);
+      g.rotate(a);
+      g.fillStyle = 'rgba(84,62,40,.34)';
+      g.beginPath();
+      g.ellipse(0, 0, s, s * 0.5, 0, 0, 7);
+      g.fill();
+      g.fillStyle = 'rgba(255,240,210,.22)';
+      g.beginPath();
+      g.ellipse(0, s * 0.45, s, s * 0.24, 0, 0, 7);
+      g.fill();
+      g.restore();
+    }
+    grain(g, w, h, r, 52);
+  });
+  t.repeat.set(1 / 7, 1 / 7);
+  return t;
+}

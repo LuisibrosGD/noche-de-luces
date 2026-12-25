@@ -8,6 +8,7 @@ import { buscapies, cascada, trompo } from './ground';
 import { buildModel, rocketBody, SPECS, type ItemType } from './models';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
+import { bote, cantoya, pinata, torito } from './toys';
 
 const FUSE_STEPS = 24;
 const fuseMaterial = new THREE.MeshStandardMaterial({ color: 0x3f8a4a, roughness: 0.9 });
@@ -19,7 +20,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   petardo: (it) => bang(it, 1),
   paloma: (it) => bang(it, 2.6),
   bengala: (it) => it.spend(),
-  volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo,
+  volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito,
 };
 
 /** Chisporroteo de una mecha encendida en `p`. */
@@ -50,6 +51,14 @@ export class Item {
   body: Body | null = null;
   /** Está en la mano del jugador. */
   held = false;
+  /** Quién lo encendió: los retos solo cuentan lo del jugador. */
+  owner: 'jugador' | 'vecino' = 'jugador';
+  /** Ya no hay nada que dejar en el suelo: se retira de inmediato. */
+  gone = false;
+  /** Piezas sueltas en la calle (bote, dulces) que se retiran junto con el artículo. */
+  extras: THREE.Object3D[] = [];
+  /** Pieza que salió volando y aún puede recibir otro golpe. */
+  loose: THREE.Object3D | null = null;
   /** Lo que el efecto hace en cada cuadro y lo que hay que apagar si se interrumpe. */
   effect: ((t: number, dt: number) => void) | null = null;
   stopEffect: (() => void) | null = null;
@@ -107,9 +116,14 @@ export class Item {
 
   /** Devuelve false cuando ya hay que retirarlo. */
   update(dt: number): boolean {
+    if (this.gone) return false;
     const t = this.show.now - this.since;
     if (this.state === 'fuse') {
-      if (this.body) this.tumble(this.body, dt);
+      if (this.body) {
+        this.tumble(this.body, dt);
+        const p = this.body.p;
+        if (p.y < 0.08 && this.show.world.water?.(p.x, p.z)) return this.drown(p);
+      }
       const left = 1 - t / this.spec.fuse;
       if (left <= 0) this.start();
       else {
@@ -125,9 +139,31 @@ export class Item {
         const k = 1 - (t - LINGER);
         if (k <= 0) return false;
         this.group.scale.setScalar(k);
+        for (const o of this.extras) o.scale.setScalar(k);
       }
     }
     return true;
+  }
+
+  /** El mar le apaga la mecha. */
+  private drown(p: Vec) {
+    this.show.audio.play('splash', p, { gain: 0.9, reach: 14, echo: 0.1 });
+    this.show.puffs(p, 5, { spread: 0.1, speed: 0.4, size: 0.12, grow: 0.3, alpha: 0.22, life: 2 });
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * 7, s = rnd(0.3, 1.4);
+      this.show.sparks.emit({ p: { x: p.x, y: 0.05, z: p.z }, v: { x: Math.cos(a) * s, y: rnd(1, 2.8), z: Math.sin(a) * s }, birth: this.show.now, life: rnd(0.3, 0.6), color: [0.1, 0.13, 0.16], size: 0.02, solid: false });
+    }
+    return false;
+  }
+
+  /** Pone en marcha `effect` aunque el artículo estuviera apagado o ya gastado. */
+  run(effect: (t: number, dt: number) => void) {
+    this.hiss?.stop();
+    this.hiss = null;
+    this.fuse.visible = false;
+    this.state = 'active';
+    this.since = this.show.now;
+    this.effect = effect;
   }
 
   private tumble(body: Body, dt: number) {
@@ -146,6 +182,8 @@ export class Item {
   dispose() {
     this.hiss?.stop();
     this.stopEffect?.();
+    for (const o of this.extras) o.removeFromParent();
+    this.show.lifted(this, false);
     this.fuse.geometry.dispose();
     this.group.removeFromParent();
   }
