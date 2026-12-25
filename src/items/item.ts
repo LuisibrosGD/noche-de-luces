@@ -1,0 +1,170 @@
+import * as THREE from 'three';
+import { Body } from '../core/body';
+import type { Vec } from '../core/ballistics';
+import type { LoopHandle } from '../engine/audio';
+import { castillo } from './castle';
+import { bang, candela, cohete, torta, volcan } from './effects';
+import { buscapies, cascada, trompo } from './ground';
+import { buildModel, rocketBody, SPECS, type ItemType } from './models';
+import { C, mul, rnd } from './palette';
+import type { Show } from './show';
+
+const FUSE_STEPS = 24;
+const fuseMaterial = new THREE.MeshStandardMaterial({ color: 0x3f8a4a, roughness: 0.9 });
+/** Segundos que un artículo gastado permanece en la calle. */
+const LINGER = 30;
+
+/** Qué hace cada uno cuando se consume su mecha. */
+const EFFECTS: Record<ItemType, (it: Item) => void> = {
+  petardo: (it) => bang(it, 1),
+  paloma: (it) => bang(it, 2.6),
+  bengala: (it) => it.spend(),
+  volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo,
+};
+
+/** Chisporroteo de una mecha encendida en `p`. */
+export function fuseSpit(show: Show, p: Vec, dt: number, strength = 1) {
+  const n = 110 * strength * dt;
+  for (let i = Math.floor(n + Math.random()); i > 0; i--) {
+    const a = Math.random() * 7;
+    const s = rnd(0.4, 1.7);
+    show.sparks.emit({
+      p, v: { x: Math.cos(a) * s, y: rnd(-0.2, 1.5), z: Math.sin(a) * s }, birth: show.now, life: rnd(0.1, 0.38),
+      color: mul(C.dorado, 4), color2: mul(C.naranja, 2), size: 0.012, drag: 3, trail: 0.03,
+    });
+  }
+  show.flare(p, mul(C.amarillo, 1.2), 0.05 * rnd(0.7, 1.2), 0.04);
+  show.lights.glow(p, C.dorado, 0.55 * strength * rnd(0.6, 1.2));
+  if (Math.random() < 9 * dt) {
+    show.smoke.emit({ p, v: { x: 0, y: 0.35, z: 0 }, birth: show.now, life: rnd(1.4, 2.4), size: 0.05, grow: 0.16, alpha: 0.22 });
+  }
+}
+
+export type State = 'idle' | 'fuse' | 'active' | 'spent';
+
+/** Un artículo desde que se coloca, o se enciende en la mano, hasta que se apaga. */
+export class Item {
+  readonly group = new THREE.Group();
+  state: State = 'idle';
+  /** Existe mientras vuela o rueda. */
+  body: Body | null = null;
+  /** Está en la mano del jugador. */
+  held = false;
+  /** Lo que el efecto hace en cada cuadro y lo que hay que apagar si se interrumpe. */
+  effect: ((t: number, dt: number) => void) | null = null;
+  stopEffect: (() => void) | null = null;
+  private curve: THREE.QuadraticBezierCurve3;
+  private fuse: THREE.Mesh;
+  private since = 0;
+  private hiss: LoopHandle | null = null;
+  private spin = 0;
+
+  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show) {
+    const spec = SPECS[type];
+    this.group.position.set(position.x, position.y, position.z);
+    this.group.rotation.y = yaw;
+    this.group.add(buildModel(type));
+    if (type === 'cohete') this.group.add(rocketBody());
+    const a = new THREE.Vector3(...spec.fuseFrom);
+    const b = new THREE.Vector3(...spec.fuseTo);
+    const bow = Math.abs(a.y - b.y) > 1 ? 0 : 0.03;
+    this.curve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3((a.x + b.x) / 2, bow ? Math.max(a.y, b.y) + bow : (a.y + b.y) / 2, (a.z + b.z) / 2), b);
+    this.fuse = new THREE.Mesh(new THREE.TubeGeometry(this.curve, FUSE_STEPS, 0.0045, 6), fuseMaterial);
+    this.group.add(this.fuse);
+    this.group.updateMatrixWorld(true);
+  }
+
+  get spec() { return SPECS[this.type]; }
+
+  world(x: number, y: number, z: number) {
+    return this.group.localToWorld(new THREE.Vector3(x, y, z));
+  }
+
+  /** Punta de la mecha: donde se acerca el encendedor y donde se atan las uniones. */
+  tip(): THREE.Vector3 {
+    return this.world(...this.spec.fuseTo);
+  }
+
+  ignite() {
+    if (this.state !== 'idle') return false;
+    this.state = 'fuse';
+    this.since = this.show.now;
+    this.hiss = this.show.audio.loop('hiss', this.tip(), 0.5, 1.15);
+    return true;
+  }
+
+  carry(p: THREE.Vector3, q: THREE.Quaternion) {
+    this.group.position.copy(p);
+    this.group.quaternion.copy(q);
+  }
+
+  toss(v: Vec) {
+    const { x, y, z } = this.group.position;
+    this.held = false;
+    this.body = new Body({ x, y, z }, v, 0.035);
+    this.spin = rnd(9, 15);
+  }
+
+  /** Devuelve false cuando ya hay que retirarlo. */
+  update(dt: number): boolean {
+    const t = this.show.now - this.since;
+    if (this.state === 'fuse') {
+      if (this.body) this.tumble(this.body, dt);
+      const left = 1 - t / this.spec.fuse;
+      if (left <= 0) this.start();
+      else {
+        this.fuse.geometry.setDrawRange(0, Math.ceil(left * FUSE_STEPS) * 36);
+        const p = this.group.localToWorld(this.curve.getPoint(left));
+        this.hiss?.move(p);
+        fuseSpit(this.show, p, dt);
+      }
+    } else if (this.state === 'active') {
+      this.effect?.(t, dt);
+    } else if (this.state === 'spent') {
+      if (t > LINGER) {
+        const k = 1 - (t - LINGER);
+        if (k <= 0) return false;
+        this.group.scale.setScalar(k);
+      }
+    }
+    return true;
+  }
+
+  private tumble(body: Body, dt: number) {
+    const knock = body.step(dt, this.show.world);
+    this.group.position.set(body.p.x, body.p.y - 0.01, body.p.z);
+    if (knock) this.show.audio.play('step', body.p, { gain: Math.min(0.7, knock * 0.12), rate: 2, echo: 0.1 });
+    const speed = Math.hypot(body.v.x, body.v.y, body.v.z);
+    if (speed > 0.8) this.group.rotateX(this.spin * Math.min(1, speed / 6) * dt);
+    else {
+      // Ya casi quieto, se acomoda de costado.
+      const lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.id, this.type === 'petardo' ? Math.PI / 2 : 0));
+      this.group.quaternion.slerp(lying, 1 - Math.exp(-dt * 12));
+    }
+  }
+
+  dispose() {
+    this.hiss?.stop();
+    this.stopEffect?.();
+    this.fuse.geometry.dispose();
+    this.group.removeFromParent();
+  }
+
+  spend() {
+    this.stopEffect?.();
+    this.stopEffect = null;
+    this.effect = null;
+    this.body = null;
+    this.state = 'spent';
+    this.since = this.show.now;
+  }
+
+  private start() {
+    this.hiss?.stop();
+    this.hiss = null;
+    this.fuse.visible = false;
+    this.state = 'active';
+    this.since = this.show.now;
+    EFFECTS[this.type](this);
+  }
+}

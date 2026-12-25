@@ -1,0 +1,342 @@
+import * as THREE from 'three';
+import { FuseNetwork, type Link } from './core/fuseNetwork';
+import { Hands } from './hands';
+import { fuseSpit, Item } from './items/item';
+import type { Threat } from './core/crowdRules';
+import { buildModel, rocketBody, SPECS, THROWABLE, TYPES, type ItemType } from './items/models';
+import { randomKind, type Show } from './items/show';
+import type { Player } from './player';
+import type { Street } from './world/street';
+
+const FUSE_SPEED = 0.8; // metros por segundo
+const REACH = 2.3;
+const PLACE_REACH = 3;
+const LINK_MAX = 10;
+const MAX_ITEMS = 80;
+const HOLD = 0.55;
+const LINK_STEPS = 40;
+
+export interface Hud {
+  hint(html: string, progress?: number): void;
+  toast(text: string): void;
+}
+
+/** Reglas de juego: colocar, unir, encender y retirar. */
+export class Game {
+  selected: ItemType = 'cohete';
+  private items = new Map<number, Item>();
+  private net = new FuseNetwork(FUSE_SPEED);
+  private cords = new Map<Link, { mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3 }>();
+  private cordMaterial = new THREE.MeshStandardMaterial({ color: 0x4f9a57, roughness: 0.9 });
+  private world = new THREE.Group();
+  private ghosts = new Map<ItemType, THREE.Group>();
+  private ghostOk = new THREE.MeshBasicMaterial({ color: 0x9fe8b0, transparent: true, opacity: 0.34, depthWrite: false });
+  private ghostBad = new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.34, depthWrite: false });
+  private preview: THREE.Line;
+  private marker: THREE.Mesh;
+  private spot: { p: THREE.Vector3; ok: boolean; taken: boolean } | null = null;
+  private carried: Item | null = null;
+  private target: Item | null = null;
+  private linkFrom: Item | null = null;
+  private holding = false;
+  private held = 0;
+  private nextId = 1;
+  readonly hands: Hands;
+
+  constructor(
+    scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private show: Show,
+    private player: Player, private street: Street, private hud: Hud,
+  ) {
+    this.hands = new Hands(camera, show);
+    this.marker = new THREE.Mesh(
+      new THREE.RingGeometry(0.045, 0.055, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthTest: false }),
+    );
+    this.marker.renderOrder = 30;
+    this.preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffd98a }));
+    this.preview.frustumCulled = false;
+    this.preview.visible = false;
+    for (const t of TYPES) {
+      const g = buildModel(t);
+      if (t === 'cohete') g.add(rocketBody());
+      g.visible = false;
+      g.traverse((o) => { o.castShadow = false; });
+      this.ghosts.set(t, g);
+      this.world.add(g);
+    }
+    this.world.add(this.marker, this.preview);
+    scene.add(this.world);
+  }
+
+  // --- Acciones del jugador ---
+
+  place() {
+    if (this.selected === 'bengala') {
+      if (this.hands.lightSparkler()) this.show.audio.play('click', this.show.eye, { gain: 0.5 });
+      return;
+    }
+    if (!this.spot) return this.hud.toast('Mira al suelo para colocarlo');
+    if (!this.spot.ok) return this.hud.toast('Aquí no cabe');
+    if (this.items.size >= MAX_ITEMS) return this.hud.toast('La calle está llena: enciende algunos o limpia con R');
+    const item = new Item(this.nextId++, this.selected, this.spot.p, this.player.yaw, this.show);
+    this.items.set(item.id, item);
+    this.world.add(item.group);
+    this.show.audio.play('step', this.spot.p, { gain: 0.5, rate: 1.6, echo: 0 });
+  }
+
+  /** Enciende en la mano; la mecha ya corre. */
+  grab() {
+    if (this.carried) return;
+    if (!THROWABLE.includes(this.selected)) return this.hud.toast('Solo se avientan el petardo, el buscapiés y la paloma');
+    if (this.items.size >= MAX_ITEMS) return this.hud.toast('La calle está llena: limpia con R');
+    const item = new Item(this.nextId++, this.selected, this.hands.grip().p, 0, this.show);
+    item.held = true;
+    this.items.set(item.id, item);
+    this.world.add(item.group);
+    item.ignite();
+    this.show.audio.play('click', this.show.eye, { gain: 0.5 });
+    this.carried = item;
+  }
+
+  release() {
+    const i = this.carried;
+    this.carried = null;
+    if (!i || i.state !== 'fuse') return;
+    const eye = this.camera.position;
+    // Con la mano metida en una pared, saldría del otro lado: se suelta desde el cuerpo.
+    if (this.street.obstacles.hit(eye, i.group.position)) i.group.position.copy(eye);
+    const d = this.camera.getWorldDirection(new THREE.Vector3());
+    const own = this.player.velocity;
+    i.toss({ x: d.x * 11.5 + own.x, y: d.y * 11.5 + 2.2, z: d.z * 11.5 + own.z });
+    this.hands.throwing();
+  }
+
+  /** Lo que los vecinos prefieren tener lejos. */
+  threats(): (Threat & { y: number })[] {
+    const out: (Threat & { y: number })[] = [];
+    for (const i of this.items.values()) {
+      if (i.state !== 'fuse' && i.state !== 'active') continue;
+      out.push({ x: i.group.position.x, z: i.group.position.z, r: i.spec.scare, y: i.type === 'castillo' ? 4 : i.type === 'cascada' ? 1.8 : 0.6 });
+    }
+    return out;
+  }
+
+  hold(on: boolean) {
+    this.holding = on;
+    if (!on) this.held = 0;
+  }
+
+  link() {
+    const t = this.target;
+    if (!this.linkFrom) {
+      if (t) this.linkFrom = t;
+      else this.hud.toast('Acércate a un artículo para unir su mecha');
+      return;
+    }
+    const from = this.linkFrom;
+    if (!t || t === from) {
+      this.linkFrom = null;
+      return;
+    }
+    const a = from.tip(), b = t.tip();
+    if (a.distanceTo(b) > LINK_MAX) return this.hud.toast('Quedan demasiado lejos');
+    const curve = this.cordCurve(a, b);
+    const l = this.net.link(from.id, t.id, curve.getLength());
+    if (!l) this.hud.toast('Esas mechas ya están unidas');
+    else {
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, LINK_STEPS, 0.005, 5), this.cordMaterial);
+      this.world.add(mesh);
+      this.cords.set(l, { mesh, curve });
+    }
+    // Se sigue desde el último para encadenar varios sin repetir pasos.
+    this.linkFrom = t;
+  }
+
+  removeTarget() {
+    if (this.target) this.drop(this.target);
+  }
+
+  clear() {
+    this.show.timeline.clear();
+    for (const i of [...this.items.values()]) this.drop(i);
+    this.hands.dropSparkler();
+  }
+
+  private drop(i: Item) {
+    this.net.remove(i.id);
+    i.dispose();
+    this.items.delete(i.id);
+    if (this.linkFrom === i) this.linkFrom = null;
+    if (this.target === i) this.target = null;
+    if (this.carried === i) this.carried = null;
+  }
+
+  /** Mecha tendida en el suelo, con un poco de curva para que no parezca una regla. */
+  private cordCurve(a: THREE.Vector3, b: THREE.Vector3) {
+    const side = new THREE.Vector3(b.z - a.z, 0, a.x - b.x).normalize();
+    const pts = [a];
+    const n = Math.max(3, Math.ceil(a.distanceTo(b) / 0.35));
+    for (let i = 1; i < n; i++) {
+      const p = a.clone().lerp(b, i / n).addScaledVector(side, Math.sin((i / n) * Math.PI * 3) * 0.05);
+      p.y = this.street.height(p.x, p.z) + 0.012;
+      pts.push(p);
+    }
+    pts.push(b);
+    return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  }
+
+  // --- Cada cuadro ---
+
+  update(dt: number) {
+    const { show } = this;
+    this.aim();
+    this.light(dt);
+
+    const reach = this.holding && this.target ? this.target.tip() : null;
+    this.player.crouch = !!reach;
+    this.hands.update(dt, reach, !!this.target, !!this.carried);
+    if (this.carried) {
+      const { p, q } = this.hands.grip();
+      this.carried.carry(p, q);
+    }
+
+    for (const id of this.net.update(show.now)) this.items.get(id)?.ignite();
+    this.burnCords(dt);
+    for (const i of [...this.items.values()]) if (!i.update(dt)) this.drop(i);
+
+    if (this.carried && this.carried.state !== 'fuse') {
+      this.carried.held = false;
+      this.carried = null;
+      this.hud.toast('¡Te ganó la mecha! Suéltalo antes');
+    }
+    this.player.extra = [...this.items.values()].flatMap((i) => {
+      const { x, z } = i.group.position;
+      if (i.type === 'castillo') return [{ x0: x - 0.42, x1: x + 0.42, z0: z - 0.42, z1: z + 0.42 }];
+      if (i.type !== 'cascada') return [];
+      return [-2.1, 2.1].map((s) => {
+        const p = i.world(s, 0, 0);
+        return { x0: p.x - 0.06, x1: p.x + 0.06, z0: p.z - 0.06, z1: p.z + 0.06 };
+      });
+    });
+    this.updateHint();
+  }
+
+  /** Decide a qué apunta el jugador: un artículo cercano o un lugar en el suelo. */
+  private aim() {
+    const eye = this.camera.position;
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    this.target = null;
+    let best = 0.8;
+    for (const i of this.items.values()) {
+      if (i.state !== 'idle') continue;
+      const tip = i.tip();
+      if (Math.hypot(tip.x - this.player.pos.x, tip.z - this.player.pos.z) > REACH) continue;
+      const dot = tip.sub(eye).normalize().dot(dir);
+      if (dot > best) { best = dot; this.target = i; }
+    }
+
+    this.spot = null;
+    if (dir.y < -0.06) {
+      const far = Math.min((eye.y - 0.05) / -dir.y, 60);
+      const flat = Math.hypot(dir.x, dir.z) * far;
+      const k = far * Math.min(1, (PLACE_REACH + SPECS[this.selected].room) / Math.max(flat, 0.001));
+      const p = eye.clone().addScaledVector(dir, k);
+      p.y = this.street.height(p.x, p.z);
+      const room = SPECS[this.selected].room;
+      const m = Math.max(0.2, room);
+      const free = !this.street.solids.some((b) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m);
+      const clear = [...this.items.values()].every((i) => i.state === 'spent' || i.held || i.group.position.distanceTo(p) > i.spec.room + room);
+      this.spot = { p, ok: free && clear, taken: !clear };
+    }
+
+    for (const [t, g] of this.ghosts) {
+      g.visible = t === this.selected && t !== 'bengala' && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
+      if (!g.visible) continue;
+      g.position.copy(this.spot!.p);
+      g.rotation.y = this.player.yaw;
+      const m = this.spot!.ok ? this.ghostOk : this.ghostBad;
+      g.traverse((o) => { if (o instanceof THREE.Mesh) o.material = m; });
+    }
+
+    this.marker.visible = !!this.target && !this.holding;
+    if (this.target) {
+      this.marker.position.copy(this.target.tip());
+      this.marker.quaternion.copy(this.camera.quaternion);
+      this.marker.scale.setScalar(1 + 0.12 * Math.sin(this.show.now * 6));
+    }
+
+    if (this.linkFrom && this.linkFrom.state !== 'idle') this.linkFrom = null;
+    this.preview.visible = !!this.linkFrom;
+    if (this.linkFrom) {
+      const a = this.linkFrom.tip();
+      const b = this.target && this.target !== this.linkFrom ? this.target.tip() : (this.spot?.p.clone() ?? this.player.pos.clone());
+      b.y = Math.max(b.y, 0.03);
+      this.preview.geometry.setFromPoints([a, b]);
+    }
+  }
+
+  private light(dt: number) {
+    if (!this.holding || !this.target) {
+      this.held = 0;
+      return;
+    }
+    if (this.held === 0) this.show.audio.play('click', this.target.tip(), { gain: 0.6, echo: 0.1 });
+    this.held += dt;
+    if (this.held < (this.hands.sparkling ? HOLD / 2 : HOLD)) return;
+    this.held = 0;
+    this.holding = false;
+    if (this.target.ignite()) this.net.ignite(this.target.id, this.show.now);
+  }
+
+  private burnCords(dt: number) {
+    const alive = new Set(this.net.links);
+    for (const [l, c] of this.cords) {
+      if (!alive.has(l)) {
+        c.mesh.removeFromParent();
+        c.mesh.geometry.dispose();
+        this.cords.delete(l);
+        continue;
+      }
+      const p = this.net.progress(l, this.show.now);
+      if (p.a === 0 && p.b === 0) continue;
+      const from = Math.floor(p.a * LINK_STEPS), to = Math.ceil((1 - p.b) * LINK_STEPS);
+      c.mesh.geometry.setDrawRange(from * 30, Math.max(0, to - from) * 30);
+      if (p.a > 0) fuseSpit(this.show, c.curve.getPointAt(p.a), dt, 0.8);
+      if (p.b > 0) fuseSpit(this.show, c.curve.getPointAt(1 - p.b), dt, 0.8);
+    }
+  }
+
+  private updateHint() {
+    const key = (k: string) => `<kbd>${k}</kbd>`;
+    const t = this.target;
+    if (this.carried) return this.hud.hint(`Suelta ${key('F')} para aventarlo`);
+    if (this.linkFrom) {
+      return this.hud.hint(t && t !== this.linkFrom
+        ? `${key('Clic derecho')} une las mechas`
+        : `Camina hasta otro artículo y ${key('Clic derecho')} · suelta la mecha con ${key('Clic derecho')} al vacío`);
+    }
+    if (t) {
+      return this.hud.hint(
+        `Mantén ${key('E')} para encender · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
+        this.held / HOLD,
+      );
+    }
+    if (this.selected === 'bengala') {
+      return this.hud.hint(this.hands.sparkling ? 'También enciende mechas: acércala a una' : `${key('Clic')} enciende la bengala`);
+    }
+    if (this.spot?.taken) return this.hud.hint('Acércate para encenderlo');
+    const toss = THROWABLE.includes(this.selected) ? `Mantén ${key('F')} para encender y aventar` : '';
+    const put = this.spot ? `${key('Clic')} coloca: ${SPECS[this.selected].name}` : '';
+    this.hud.hint([put, toss].filter(Boolean).join(' · '));
+  }
+
+  // --- Espectáculo de fondo para la portada ---
+
+  private nextDemo = 0.6;
+  demo() {
+    const { show } = this;
+    if (show.now < this.nextDemo) return;
+    this.nextDemo = show.now + 0.9 + Math.random() * 1.5;
+    show.burst({ x: (Math.random() - 0.5) * 70, y: 44 + Math.random() * 34, z: -62 - Math.random() * 34 }, randomKind(), 0.8 + Math.random() * 0.3);
+  }
+}

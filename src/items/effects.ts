@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import { positionAt, type Vec } from '../core/ballistics';
+import { cakeShots, candleShots } from '../core/schedule';
+import { Flicker, type RGB } from '../engine/sparks';
+import { WIND } from '../engine/trajectory';
+import type { Item } from './item';
+import { scorch, shreds } from './models';
+import { any, C, mul, rnd, VIVID } from './palette';
+import { randomKind } from './show';
+
+/** Tronido a ras de suelo. `power` 1 es un petardo. */
+export function bang(it: Item, power: number) {
+  const { show } = it;
+  const p = it.world(0, 0, 0);
+  p.y += 0.12;
+  const q = Math.sqrt(power);
+  show.flare(p, mul(C.blanco, 4.5), 1 * q, 0.08);
+  show.flare(p, mul(C.naranja, 1), 2.6 * q, 0.15);
+  show.lights.flash(p, [1, 0.78, 0.5], 420 * power, 0.2, show.now);
+  for (let i = 0; i < 130 * q; i++) {
+    const a = Math.random() * 7;
+    const e = Math.random() * 1.5;
+    const s = rnd(4, 17) * q;
+    show.sparks.emit({
+      p, v: { x: Math.cos(a) * Math.cos(e) * s, y: Math.sin(e) * s, z: Math.sin(a) * Math.cos(e) * s }, birth: show.now,
+      life: rnd(0.15, 0.6), color: mul(C.dorado, 4.5), color2: mul(C.brasa, 2), size: 0.03, drag: 4, trail: 0.05, segments: 2,
+    });
+  }
+  show.puffs(p, Math.round(16 * q), { spread: 0.25 * q, speed: 1.5 * q, size: 0.35 * q, grow: 0.4, alpha: 0.34, life: 4.5 });
+  show.audio.play('bang', p, { gain: 1.7 * q, rate: 1 / Math.sqrt(q), reach: 26 * q, echo: 0.75 });
+  if (power > 1.5) show.audio.play('boom', p, { gain: 0.8, rate: 1.3, reach: 40, echo: 0.6 });
+  show.blast(p, power);
+  it.group.clear();
+  it.group.rotation.set(0, Math.random() * 7, 0);
+  // Los restos solo quedan si estalló en el suelo, no en el aire ni en la mano.
+  if (it.group.position.y < 0.35) {
+    it.group.position.y = it.group.position.y > 0.12 ? 0.15 : 0;
+    it.group.add(shreds(), scorch(1.1 * q));
+  }
+  it.spend();
+}
+
+export function volcan(it: Item) {
+  const { show } = it;
+  const LIFE = 17;
+  const p = it.world(0, 0.32, 0);
+  const main = any(VIVID);
+  it.group.add(scorch(0.9));
+  const hiss = show.audio.loop('hiss', p, 1.15, 0.78, 9);
+  it.stopEffect = () => hiss.stop();
+  let debt = 0;
+  it.effect = (t, dt) => {
+    if (t > LIFE) return it.spend();
+    // Arranca tímido, se mantiene y da un último chorro antes de morir.
+    const power = Math.min(1, 0.25 + t / 2.2) * (t > LIFE - 3.4 ? 1.3 : 1) * Math.min(1, (LIFE - t) / 0.9);
+    const late = t > LIFE * 0.42;
+    hiss.level(power);
+    debt += 520 * power * dt;
+    for (; debt >= 1; debt--) {
+      const a = Math.random() * 7;
+      const spread = Math.abs(rnd(-1, 1) * rnd(0, 1)) * 0.3;
+      const s = rnd(5.2, 9.8) * (0.45 + 0.6 * power);
+      const colored = late && Math.random() < 0.45;
+      const crackle = t > LIFE - 6 && Math.random() < 0.3;
+      show.sparks.emit({
+        p, v: { x: Math.cos(a) * Math.sin(spread) * s, y: Math.cos(spread) * s, z: Math.sin(a) * Math.sin(spread) * s },
+        birth: show.now - Math.random() * dt, life: rnd(0.7, 1.6), color: colored ? mul(main, 1.5) : mul(C.dorado, 1.35),
+        color2: colored ? mul(main, 1.3) : mul(C.brasa, 1.5), size: crackle ? 0.036 : 0.02, drag: 0.7, gravity: 9.2,
+        trail: 0.075, segments: 2, flicker: crackle ? Flicker.Strobe : Flicker.None, turn: 0.6,
+      });
+    }
+    const light: RGB = late ? [(main[0] + 1) / 2, (main[1] + 0.6) / 2, (main[2] + 0.2) / 2] : C.dorado;
+    show.lights.glow({ x: p.x, y: p.y + 1.5 * power, z: p.z }, light, 62 * power * rnd(0.78, 1.1));
+    show.flare({ x: p.x, y: p.y + 0.08, z: p.z }, mul(C.dorado, 0.9 * power), 0.32 * rnd(0.8, 1.1), 0.04);
+    if (Math.random() < 14 * dt) {
+      show.smoke.emit({ p: { x: p.x, y: p.y + rnd(0.3, 2.4) * power, z: p.z }, v: { x: rnd(-0.3, 0.3), y: 1.3, z: rnd(-0.3, 0.3) }, birth: show.now, life: 5, size: 0.35, grow: 0.42, alpha: 0.15 });
+    }
+    if (t > LIFE - 6 && Math.random() < 1.6 * dt) show.audio.play('crackle', p, { gain: 0.35, reach: 14, echo: 0.2 });
+  };
+}
+
+export function cohete(it: Item) {
+  const { show } = it;
+  const rocket = it.group.getObjectByName('cohete')!;
+  const base = it.world(0, 0, 0);
+  const dir = new THREE.Vector3(rnd(-0.09, 0.09), 1, rnd(-0.09, 0.09)).normalize();
+  const T = rnd(1.75, 2.05);
+  // Sale de la calle con su propia orientación, por eso deja de pertenecer a la botella.
+  it.group.parent!.attach(rocket);
+  show.audio.play('launch', base, { gain: 1, reach: 22, echo: 0.4 });
+  const whistle = show.audio.loop('whistle', base, 0.5, 2 / T, 40);
+  const tail = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const kind = randomKind();
+  show.puffs(it.world(0, 0.4, 0), 8, { spread: 0.15, speed: 0.9, size: 0.2, grow: 0.4, alpha: 0.26, life: 3 });
+  it.stopEffect = () => { whistle.stop(); rocket.removeFromParent(); };
+  let debt = 0;
+  let prev = base.clone().setY(base.y + 0.8);
+  it.effect = (t, dt) => {
+    const s = 7 * t + 19.5 * t * t;
+    const wob = 0.5 * Math.min(1, t);
+    rocket.position.copy(base).addScaledVector(dir, s);
+    rocket.position.x += Math.sin(t * 13) * wob * 0.5;
+    rocket.position.z += Math.cos(t * 11) * wob * 0.5;
+    rocket.quaternion.setFromUnitVectors(up, dir);
+    tail.copy(rocket.position).addScaledVector(dir, 0.5);
+    whistle.move(tail.clone());
+    const crash = t > 0.05 ? show.world.hit(prev, tail, true) : null;
+    if (crash) {
+      // Da contra una casa, un árbol o un cable: estalla ahí mismo.
+      show.burst(prev.clone().lerp(tail, crash.f).addScaledVector(new THREE.Vector3(crash.n.x, crash.n.y, crash.n.z), 0.4), kind, 0.35);
+      it.spend();
+      return;
+    }
+    prev = tail.clone();
+    if (t >= T) {
+      show.burst(tail, kind);
+      it.spend();
+      return;
+    }
+    const speed = 7 + 39 * t;
+    debt += 460 * dt;
+    for (; debt >= 1; debt--) {
+      const back = Math.random() * dt;
+      show.sparks.emit({
+        p: { x: tail.x - dir.x * speed * back, y: tail.y - dir.y * speed * back, z: tail.z - dir.z * speed * back },
+        v: { x: rnd(-1.3, 1.3), y: speed * 0.18 - rnd(3, 9), z: rnd(-1.3, 1.3) }, birth: show.now - back, life: rnd(0.3, 0.95),
+        color: mul(C.dorado, 4), color2: mul(C.brasa, 2.4), size: 0.075, drag: 1.8, trail: 0.05,
+      });
+    }
+    show.flare(tail, mul(C.amarillo, 2.4), 0.55, 0.035);
+    show.lights.glow(tail, C.dorado, 75);
+    if (Math.random() < 34 * dt) show.smoke.emit({ p: tail, v: { x: 0, y: 0, z: 0 }, birth: show.now, life: 4, size: 0.25, grow: 0.4, alpha: 0.17 });
+  };
+}
+
+/** Bola de color que sale de un tubo; al terminar su vuelo ejecuta `end`. */
+function comet(it: Item, from: THREE.Vector3, dir: THREE.Vector3, speed: number, flight: number, color: RGB, size: number, end: (p: Vec) => void) {
+  const { show } = it;
+  const v = { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed };
+  const air = { drag: 0.55, gravity: 9.8, wind: WIND };
+  const p = { x: from.x, y: from.y, z: from.z };
+  const crash = show.world.path(p, v, flight, air, true);
+  if (crash) flight = crash.t;
+  // Vive un instante más que el vuelo para que el destello del estallido tape su final.
+  show.sparks.emit({ p, v, birth: show.now, life: flight * (crash ? 2 : 1.12), cut: crash ? flight : undefined, solid: false, color: mul(color, 4), size, trail: 0.42, segments: 5, turn: 2, ...air });
+  for (let i = 0; i < 26; i++) {
+    const at = (i / 26) * flight * 0.9;
+    const q = positionAt(p, v, at, air);
+    show.sparks.emit({ p: q, v: { x: rnd(-0.8, 0.8), y: rnd(-1, 1), z: rnd(-0.8, 0.8) }, birth: show.now + at, life: rnd(0.3, 0.8), color: mul(C.dorado, 2), color2: C.brasa, size: size * 0.35, drag: 1.5 });
+  }
+  show.flare(p, mul(color, 3), 0.8, 0.08);
+  show.lights.flash({ x: p.x, y: p.y + 0.4, z: p.z }, color, 90, 0.35, show.now);
+  show.puffs(p, 3, { spread: 0.08, speed: 0.7, size: 0.18, grow: 0.4, alpha: 0.24, life: 3 });
+  show.timeline.at(show.now + flight, () => end(positionAt(p, v, flight, air)));
+}
+
+/** Ejecuta los disparos en su momento; se detiene si se retira el artículo. */
+function fire(it: Item, shots: { at: number }[], shoot: (i: number) => void) {
+  let i = 0;
+  it.effect = (t) => {
+    while (i < shots.length && t >= shots[i].at) shoot(i++);
+    if (i >= shots.length) it.spend();
+  };
+}
+
+function aim(it: Item, tilt: number) {
+  const roll = rnd(-0.03, 0.03);
+  return new THREE.Vector3(Math.sin(tilt), Math.cos(tilt), roll).normalize().applyQuaternion(it.group.quaternion);
+}
+
+export function candela(it: Item) {
+  const { show } = it;
+  const shots = candleShots(Math.random);
+  fire(it, shots, (i) => {
+    const from = it.world(0, 0.73, 0);
+    const color = VIVID[(i * 3 + it.id) % VIVID.length];
+    show.audio.play('thump', from, { gain: 0.8, rate: 1.35, reach: 16 });
+    comet(it, from, aim(it, shots[i].tilt), 27, 1.15, color, 0.2, (p) => {
+      for (let k = 0; k < (shots[i].finale ? 70 : 28); k++) {
+        const a = Math.random() * 7, y = rnd(-1, 1), r = Math.sqrt(1 - y * y), s = rnd(5, 9);
+        show.sparks.emit({ p, v: { x: Math.cos(a) * r * s, y: y * s, z: Math.sin(a) * r * s }, birth: show.now, life: rnd(0.5, 1), color: mul(color, 3.2), size: 0.13, drag: 2.2, gravity: 5, trail: 0.12, flicker: Flicker.Twinkle });
+      }
+      show.flare(p, mul(C.blanco, 3), 1.6, 0.1);
+      show.lights.burst(p, color, 0.55, 0.6, show.now);
+      show.audio.play('pop', p, { gain: 0.9, reach: 45, echo: 0.5 });
+      show.puffs(p, 2, { spread: 0.6, speed: 0.8, size: 0.9, grow: 0.5, alpha: 0.12, life: 3.5 });
+    });
+  });
+}
+
+export function torta(it: Item) {
+  const { show } = it;
+  const shots = cakeShots(Math.random);
+  it.group.add(scorch(1.2));
+  fire(it, shots, (i) => {
+    const from = it.world(((i % 5) - 2) * 0.074, 0.25, (Math.floor(i / 5) - 2) * 0.074);
+    const { tilt, finale } = shots[i];
+    const color = finale ? C.dorado : VIVID[(i * 5 + it.id) % VIVID.length];
+    show.audio.play('thump', from, { gain: 1.25, reach: 24, echo: 0.5 });
+    show.blast(from, 0.25);
+    comet(it, from, aim(it, tilt), rnd(47, 51), rnd(1.4, 1.55), color, 0.28, (p) =>
+      show.burst(p, finale ? any(['sauce', 'crepitante'] as const) : any(['peonia', 'crisantemo', 'crepitante', 'anillo', 'palmera'] as const), finale ? 0.55 : 0.42, color));
+  });
+}

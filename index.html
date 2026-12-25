@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noche de Luces</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b0d1a'/><g stroke='%23ffc65c' stroke-width='2.4' stroke-linecap='round'><path d='M16 5v6M16 21v6M5 16h6M21 16h6M8.2 8.2l4 4M19.800 19.800l4 4M23.800 8.200l-4 4M12.200 19.800l-4 4'/></g></svg>">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="vignette"></div>
+
+<div id="hud" hidden>
+  <div id="cross"></div>
+  <div id="toast" role="status"></div>
+  <div id="hint"></div>
+  <div id="bar"></div>
+</div>
+
+<main id="menu">
+  <div class="panel">
+    <h1>Noche de Luces</h1>
+    <p class="lead" id="lead">La calle es tuya y la pirotecnia no se acaba.</p>
+    <button id="play">Salir a la calle</button>
+    <dl class="keys">
+      <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>caminar, con <kbd>Shift</kbd> corres</dd></div>
+      <div><dt><kbd>Espacio</kbd></dt><dd>saltar</dd></div>
+      <div><dt><kbd>1</kbd> a <kbd>0</kbd> y <kbd>C</kbd></dt><dd>elegir pirotecnia, o la rueda del mouse</dd></div>
+      <div><dt><kbd>Clic</kbd></dt><dd>colocar en el suelo</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>mantener para encender la mecha</dd></div>
+      <div><dt><kbd>F</kbd></dt><dd>mantener para encender en la mano, soltar para aventar</dd></div>
+      <div><dt><kbd>Clic derecho</kbd></dt><dd>unir mechas para armar tu show</dd></div>
+      <div><dt><kbd>X</kbd> <kbd>R</kbd></dt><dd>quitar uno, limpiar la calle</dd></div>
+    </dl>
+    <div class="settings">
+      <label>Volumen <input id="volume" type="range" min="0" max="1" step="0.01"></label>
+      <label>Sensibilidad del mouse <input id="sense" type="range" min="0.3" max="2.5" step="0.05"></label>
+    </div>
+  </div>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
