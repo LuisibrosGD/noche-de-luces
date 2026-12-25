@@ -4,7 +4,7 @@ import { soundDelay } from '../core/hearing';
 export type SoundName =
   | 'boom' | 'bang' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'launch' | 'hiss' | 'crickets' | 'step' | 'crunch' | 'click'
   | 'whizz' | 'alarm' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
-  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'squeal' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
+  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'squeal' | 'wail' | 'buzz' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
 
 const noise = () => Math.random() * 2 - 1;
 type Synth = (t: number) => number;
@@ -223,6 +223,26 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
         return env * (0.3 * a(hz) + 0.1 * b(hz * 2.02) + (n - lp(n, 3500)) * 0.09);
       };
     }],
+    // Llorona: un silbido que sube de golpe y se viene abajo temblando, con sollozos al final.
+    wail: [2.2, () => {
+      const a = tone(), b = tone(), lp = lowpass();
+      return (t) => {
+        const fall = Math.max(0, t - 0.32) / 1.88;
+        const hz = (t < 0.32 ? 1150 + 1150 * Math.sin((t / 0.32) * 1.57) : 2300 - 1250 * fall ** 0.8) * (1 + (0.018 + 0.04 * fall) * Math.sin(t * 39));
+        const sob = 1 - 0.72 * fall * Math.max(0, Math.sin(t * 17)) ** 2;
+        const n = noise();
+        return Math.min(1, t * 12) * Math.min(1, (2.2 - t) * 4) * sob * (0.3 * a(hz) + 0.12 * b(hz * 2.01) + (n - lp(n, 3000)) * 0.05);
+      };
+    }],
+    // Abeja: todos sus ritmos caben enteros en el bucle, para que no se note la vuelta.
+    buzz: [1, () => {
+      const m = [band(420, 160), band(1350, 320)];
+      return (t) => {
+        const ph = (205 * t + 1.1 * Math.sin(t * Math.PI * 6) + 0.5 * Math.sin(t * Math.PI * 14)) % 1;
+        const x = 1 - 2 * Math.abs(ph);
+        return (m[0](x) * 1.5 + m[1](x) + x * 0.12) * (0.72 + 0.28 * Math.sin(t * Math.PI * 2 * 27));
+      };
+    }],
     launch: [1.6, () => {
       const lp = lowpass();
       return (t) => lp(noise(), 1200 + 3800 * Math.exp(-t * 2)) * 1.4 * Math.min(1, t * 30) * Math.exp(-t * 2.4);
@@ -277,7 +297,7 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
 }
 
 /** Sonidos cuyo volumen depende del azar de sus voces y conviene emparejar. */
-const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap', 'moo', 'neigh', 'cluck', 'murmur', 'roar']);
+const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap', 'moo', 'neigh', 'cluck', 'murmur', 'roar', 'buzz']);
 
 /** Fondos y bucles de ruido, que hay que coser para que no chasqueen. */
 const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea', 'murmur']);

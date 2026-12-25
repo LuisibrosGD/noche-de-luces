@@ -9,7 +9,7 @@ import { createAnimal, type AnimalFigure, type AnimalKind } from './world/animal
 const GAITS: Record<AnimalKind, Gait> = {
   vaca: { walk: 0.55, run: 3.2, margin: 1.1 }, caballo: { walk: 0.9, run: 5.6, margin: 1.1 }, gallina: { walk: 0.5, run: 2.6, margin: 0.2 },
 };
-const VOICE = { vaca: ['moo', 0.85, 22], caballo: ['neigh', 0.7, 26], gallina: ['cluck', 0.5, 9] } as const;
+const VOICE = { vaca: ['moo', 0.42, 22], caballo: ['neigh', 0.35, 26], gallina: ['cluck', 0.25, 9] } as const;
 
 /** Vaca, caballo o gallina: pasta tranquila y corre un rato cuando algo truena cerca. */
 export class Beast {

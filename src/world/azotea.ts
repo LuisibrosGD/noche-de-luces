@@ -203,7 +203,7 @@ export function createAzotea(): Place {
     floor: -60,
     puddles: { x0: -HX + 0.1, x1: HX - 0.1, z0: -HZ + 0.1, z1: HZ - 0.1 },
     sea: null,
-    beds: [['crickets', 0.006]],
+    beds: [['crickets', 0.003]],
     echo: 0.45,
     bell: { x: -50, y: 10, z: -70 },
   });

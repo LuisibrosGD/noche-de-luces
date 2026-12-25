@@ -373,7 +373,7 @@ export function createRancho(): Place {
     floor: 0.03,
     puddles: YARD,
     sea: null,
-    beds: [['crickets', 0.05]],
+    beds: [['crickets', 0.025]],
     echo: 0.35,
     bell: { x: -60, y: 14, z: -90 },
     update: (time) => {

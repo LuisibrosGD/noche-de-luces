@@ -114,7 +114,7 @@ export function createStreet(): Place {
     floor: 0.03,
     puddles: { x0: -ROAD, x1: ROAD, z0: -44, z1: 40 },
     sea: null,
-    beds: [['crickets', 0.022]],
+    beds: [['crickets', 0.011]],
     echo: 1,
     bell: { x: 0, y: 16, z: -70 },
   });

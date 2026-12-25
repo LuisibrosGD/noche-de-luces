@@ -112,7 +112,7 @@ export class Game {
   /** Enciende en la mano; la mecha ya corre. */
   grab() {
     if (this.carried || this.remote) return;
-    if (!THROWABLE.includes(this.selected)) return this.hud.toast('Solo se avientan el petardo, el buscapiés y la paloma');
+    if (!THROWABLE.includes(this.selected)) return this.hud.toast('Ese no se avienta. Prueba con la paloma o la rata blanca');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
     const item = new Item(this.nextId++, this.selected, this.hands.grip().p, 0, this.show);
     item.held = true;
@@ -140,7 +140,7 @@ export class Game {
 
   /** Desde el dron: lo deja caer ya encendido, con el impulso que lleva. */
   private letGo() {
-    if (!THROWABLE.includes(this.selected)) return this.hud.toast('Desde el dron se sueltan petardos, palomas y buscapiés');
+    if (!THROWABLE.includes(this.selected)) return this.hud.toast('Ese no se suelta desde el dron. Prueba con la paloma o la rata blanca');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
     const { x, y, z } = this.camera.position;
     const item = new Item(this.nextId++, this.selected, { x, y: y - 0.45, z }, Math.random() * 7, this.show);

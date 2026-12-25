@@ -16,10 +16,10 @@ import type { Place, PlaceId } from './world/place';
 const GREET = ['¡Feliz Año!', '¡Salud!', '¡Un abrazo!', '¡Año nuevo!'];
 const DRONE = ['¡Un dron, un dron!', '¡Mírenlo, allá va!', '¡Aquí abajo, saluda!'];
 /** Lo que prenden los vecinos; lo repetido sale más. */
-const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba', 'paracaidas', 'paracaidas', 'silbador', 'humo'];
+const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba', 'paracaidas', 'paracaidas', 'silbador', 'humo', 'llorona', 'abejitas', 'avellanas'];
 const SPARKLER = 24;
 /** Lo que presume el tío: solo cosas grandes. */
-const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'barril', 'torta', 'silbador', 'drones'];
+const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'barril', 'torta', 'silbador', 'drones', 'llorona', 'mamarata'];
 
 /** Algo encendido: dónde está, a qué altura mirarlo y qué tan lejos conviene estar. */
 type Burning = Threat & { y: number };
@@ -28,6 +28,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 class Neighbor {
   cheer = 0;
+  /** Cuándo pegó el último brinco del susto. */
+  leapt = -9;
   fright = 0;
   private yaw = 0;
   private pitch = 0;
@@ -202,7 +204,8 @@ class Neighbor {
         -a.side * 1.75 * nag * (1 - right) + 0.28 * wag * nag * right + 0.35 * hi * right * Math.sin(now * 9),
       );
     }
-    const hop = happy && this.kid ? Math.abs(Math.sin(now * 6 + this.phase)) * 0.2 : 0;
+    const leap = Math.min(1, Math.max(0, (now - this.leapt) / 0.55));
+    const hop = (happy && this.kid ? Math.abs(Math.sin(now * 6 + this.phase)) * 0.2 : 0) + 4 * leap * (1 - leap) * 0.42;
     const crouch = ears * 0.09;
     body.position.y = hop + Math.abs(Math.sin(this.stride)) * 0.03 * swing - crouch - low * 0.1;
     body.rotation.x = 0.07 * swing + 0.2 * ears + 0.95 * low + 0.09 * arms_;
@@ -294,7 +297,7 @@ class Dog {
     this.fig.tail.rotation.set(this.fright > 0 ? 1.9 : 0, 0, this.fright > 0 ? 0 : Math.sin(now * 11) * 0.5);
     if (this.fright > 0 && now > this.bark) {
       this.bark = now + rnd(0.28, 0.75);
-      show.audio.play('bark', p, { gain: 0.75, reach: 12, rate: 1.05, echo: 0.3 });
+      show.audio.play('bark', p, { gain: 0.37, reach: 12, rate: 1.05, echo: 0.3 });
     }
     const jaw = Math.max(0, 1 - Math.abs(this.bark - now - 0.3) * 5);
     this.fig.head.rotation.x = this.fright > 0 ? -0.35 * jaw : Math.sin(now * 0.7) * 0.06;
@@ -637,6 +640,8 @@ export class Crowd {
       scared.push(n);
       show.timeline.at(show.now + soundDelay(d) + rnd(0.02, 0.12), () => {
         n.fright = rnd(0.9, 1.7);
+        // Lo descomunal los levanta del piso.
+        if (power > 5) n.leapt = show.now;
         n.cheer = 0;
         n.watch(p, show.now + 2);
         // Pasado el susto, a varios les gana la risa.

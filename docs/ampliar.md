@@ -8,7 +8,7 @@ Casi todo está en tablas con tipos: si falta un dato, `npm run check` dice cuá
 2. **`src/items/models.ts`**
    - Agrega su ficha a `SPECS`: segundos de mecha, de dónde sale, cuánto ocupa y a qué distancia lo prefieren los vecinos.
    - Dibújalo en `buildModel`, en metros, con el suelo en `y = 0`.
-3. **Su efecto**, en `src/items/fiesta.ts` o en un archivo propio:
+3. **Su efecto**, en `src/items/fiesta.ts`, `peru.ts` o un archivo propio:
 
    ```ts
    export function girasol(it: Item) {
@@ -37,6 +37,7 @@ Según el caso:
 - Es grande y no se atraviesa caminando: `BULK` en `models.ts`.
 - Se puede volver a usar: `it.reload()` en vez de `it.spend()`, como la bomba en `big.ts`.
 - Lo encienden los vecinos: `THEIRS` en `crowd.ts`; lo del Tío Beto, en `SHOWOFF`.
+- Lanza varias piezas que vuelan cada una por su lado: `Flock` en `peru.ts` las mueve, las choca y apaga su sonido.
 - Suelta piezas fuera de su grupo: agrégalas a `it.extras`.
 
 La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonidos o movimiento de sus piezas.

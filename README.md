@@ -12,13 +12,13 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 |---|---|
 | W A S D, Shift | Caminar, correr |
 | Espacio | Saltar |
-| Tab, 1 a 6 o rueda | Cambiar de categoría, elegir pirotecnia |
+| Tab, 1 a 7 o rueda | Cambiar de categoría, elegir pirotecnia |
 | Clic | Colocar en el suelo |
 | E (mantener) | Encender la mecha; frente a un vecino, saludarlo |
 | F (mantener y soltar) | Encender en la mano y aventar |
 | Clic derecho | Unir mechas para armar un show |
 | X, R | Quitar uno, limpiar todo |
-| P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas petardos, palomas y buscapiés |
+| P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas lo que se puede aventar |
 | V | Ver la repetición de tu show; clic cambia de cámara |
 | T | Ver los retos |
 
@@ -28,6 +28,7 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 - **Aire:** cohete, cohete con paracaídas, cometas silbadores, candela romana, torta y globo de Cantoya.
 - **Mano:** petardo, bengala, paloma y buscapiés.
 - **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones.
+- **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana y salva de 21 camaretazos.
 
 ## Además
 

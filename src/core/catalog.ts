@@ -4,6 +4,7 @@ export const GROUPS = {
   aire: ['cohete', 'paracaidas', 'silbador', 'candela', 'torta', 'cantoya'],
   mano: ['petardo', 'bengala', 'paloma', 'buscapies'],
   especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'drones'],
+  peru: ['llorona', 'avellanas', 'abejitas', 'rata', 'mamarata', 'chapana', 'camaretazos'],
 } as const;
 
 export type GroupId = keyof typeof GROUPS;

@@ -10,6 +10,7 @@ import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
 import { barril, bomba, loadShell } from './big';
+import { abejitas, avellanas, camaretazos, chapana, llorona, mamarata, rata } from './peru';
 import { bote, cantoya, pinata, torito } from './toys';
 
 const FUSE_STEPS = 24;
@@ -24,6 +25,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   bengala: (it) => it.spend(),
   volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito, barril, bomba,
   paracaidas, silbador, tapete, humo, drones,
+  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos,
 };
 
 /** Chisporroteo de una mecha encendida en `p`. */
@@ -190,7 +192,7 @@ export class Item {
     if (speed > 0.8) this.group.rotateX(this.spin * Math.min(1, speed / 6) * dt);
     else {
       // Ya casi quieto, se acomoda de costado.
-      const lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.id, this.type === 'petardo' ? Math.PI / 2 : 0));
+      const lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.id, this.type === 'petardo' || this.type === 'chapana' ? Math.PI / 2 : 0));
       this.group.quaternion.slerp(lying, 1 - Math.exp(-dt * 12));
     }
   }

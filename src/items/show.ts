@@ -13,7 +13,7 @@ import type { Place } from '../world/place';
 import type { Item } from './item';
 import { any, C, mul, rnd, VIVID } from './palette';
 
-export type BurstKind = 'peonia' | 'crisantemo' | 'sauce' | 'anillo' | 'palmera' | 'crepitante' | 'corazon';
+export type BurstKind = 'peonia' | 'crisantemo' | 'sauce' | 'anillo' | 'palmera' | 'crepitante' | 'corazon' | 'llanto';
 const KINDS: BurstKind[] = ['peonia', 'peonia', 'crisantemo', 'crisantemo', 'sauce', 'anillo', 'palmera', 'crepitante', 'crepitante', 'corazon'];
 export const randomKind = () => any(KINDS);
 
@@ -139,15 +139,19 @@ export class Show {
         for (const d of sphere(Math.round(115 * scale), 0.05))
           star(d, 43 * q * rnd(0.92, 1.04), { life: rnd(1.8, 2.4), trail: 0.75, segments: 6, color: mul(color, 1.7), color2: mul(C.dorado, 1.5), turn: 0.7, size: 0.46 * q });
         break;
-      case 'sauce':
-        glow = C.dorado;
+      case 'llanto':
+      case 'sauce': {
+        // El llanto es un sauce de plata: sus chispas caen como lágrimas.
+        const [tone, end] = kind === 'sauce' ? [C.dorado, C.brasa] : [C.plata, C.azul];
+        glow = tone;
         fade = 2.4;
         for (const d of sphere(Math.round(85 * scale), 0.08))
           star(d, 33 * q * rnd(0.7, 1.05), {
-            life: rnd(3, 4.2), drag: 1.35, gravity: 5.2, trail: 1.5, segments: 8, color: mul(C.dorado, 1.6),
-            color2: mul(C.brasa, 1.5), turn: 0.6, flicker: Flicker.Twinkle, size: 0.45 * q,
+            life: rnd(3, 4.2), drag: 1.35, gravity: 5.2, trail: 1.5, segments: 8, color: mul(tone, 1.6),
+            color2: mul(end, 1.5), turn: 0.6, flicker: Flicker.Twinkle, size: 0.45 * q,
           });
         break;
+      }
       case 'anillo': {
         const n = new THREE.Vector3(rnd(-0.6, 0.6), 1, rnd(-0.6, 0.6)).normalize();
         const u = new THREE.Vector3(1, 0, 0).cross(n).normalize();

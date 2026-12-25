@@ -269,7 +269,7 @@ export function createPlaza(): Place {
     floor: 0.03,
     puddles: { x0: -SIDE + 0.1, x1: SIDE - 0.1, z0: FRONT + 0.2, z1: BACK },
     sea: null,
-    beds: [['crickets', 0.014]],
+    beds: [['crickets', 0.007]],
     echo: 1.15,
     bell: { x: -6.6, y: 13, z: FRONT - 1.6 },
   });

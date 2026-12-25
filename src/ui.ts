@@ -33,10 +33,17 @@ const LOOK: Record<ItemType, [string, string]> = {
   paracaidas: ['Paracaídas', icon('<path d="M5 13a11 9 0 0 1 22 0c-2-2-5-2-7 0-2-2-6-2-8 0-2-2-5-2-7 0z"/><path d="M5 13l10 12M27 13 17 25M12 13l3.500 12M20 13l-3.500 12"/><circle cx="16" cy="27" r="2"/>')],
   silbador: ['Silbadores', icon('<path d="M11 29c0-4 10-5 10-9s-10-4-10-8 5-4 5-8M21 29c0-4-10-5-10-9s10-4 10-8"/><path d="m13.500 6 2.500-4 2.500 4M5 9c-2 2-2 5 0 7M27 9c2 2 2 5 0 7"/>')],
   drones: ['Drones', icon('<path d="M16 4v0M12 10v0M20 10v0M5 12v0M27 12v0M9 17v0M23 17v0M10 24v0M22 24v0M16 21v0" stroke-width="3.500"/><path d="M12 29h8M16 26v3"/>')],
+  llorona: ['Llorona', icon('<path d="M7 20h18v9H7zM12 20v-3M20 20v-3"/><path d="M16 15c0-5-3-6 0-12 3 6 0 7 0 12z"/><path d="M8 5c-1.500 2.500-2 3.500-2 4.500a2 2 0 0 0 4 0c0-1-.5-2-2-4.500zM24 5c-1.500 2.500-2 3.500-2 4.500a2 2 0 0 0 4 0c0-1-.5-2-2-4.500z"/>')],
+  avellanas: ['Avellanas', icon('<path d="M4 23h24M6 23v6M26 23v6"/><path d="M9 29V9M14 29V9M19 29V9M24 26V5"/><path d="M7.500 9h3v6h-3zM12.500 9h3v6h-3zM17.500 9h3v6h-3zM22.500 3h3v6h-3z"/>')],
+  abejitas: ['Abejitas', icon('<ellipse cx="16" cy="19" rx="5" ry="7"/><path d="M11.500 16h9M11 20h10M13 24.500h6"/><path d="M12 15C6 14 3 10 5 8s7 1 8 5M20 15c6-1 9-5 7-7s-7 1-8 5M14 12l-2-4M18 12l2-4"/>')],
+  rata: ['Rata', icon('<path d="M10 14h12v9H10zM10 14c-3 0-6 3-7 5.500 1 2 4 3.500 7 3.500M22 18c4 0 3-6 7-6"/><circle cx="10.500" cy="12" r="2.300"/><path d="M7.500 18v0M13 23v2M19 23v2"/>')],
+  mamarata: ['Mamá rata', icon('<path d="M10 9h15v16H10zM10 9c-4 1-7 5-8 9 1 4 4 6 8 7M25 17c3 0 2-5 5-5"/><circle cx="11" cy="7" r="3.500"/><path d="M6.500 15v0M13 25v3M22 25v3"/><path d="M17.500 12v6M17.500 21.500v0" stroke-width="2.600"/>')],
+  chapana: ['Chapana', icon('<path d="M12 9c-4 4-4 11 0 15h8c4-4 4-11 0-15z"/><path d="M12 9 9 4l4 2 3-3 3 3 4-2-3 5zM12 24l-2 5h12l-2-5M12 9h8M12 24h8M16 11v11M13 13c-1 2-1 5 0 7M19 13c1 2 1 5 0 7"/>')],
+  camaretazos: ['Camaretas', icon('<path d="M3 29h26M5 20h5v9H5zM13.500 20h5v9h-5zM22 20h5v9h-5z"/><path d="M7.500 16v-5M4.500 13l-1-2M10.500 13l1-2M16 16V6M13 10l-2-3M19 10l2-3M24.500 17v-3"/>')],
   torta: ['Torta', icon('<path d="M5 17h22v12H5zM5 22h22M9 17v-3M16 17v-3M23 17v-3M9 10 7 5M16 10V4M23 10l2-5"/>')],
 };
 
-const GROUP_NAMES: Record<GroupId, string> = { suelo: 'Suelo', aire: 'Aire', mano: 'Mano', especiales: 'Especiales' };
+const GROUP_NAMES: Record<GroupId, string> = { suelo: 'Suelo', aire: 'Aire', mano: 'Mano', especiales: 'Especiales', peru: 'Perú' };
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 

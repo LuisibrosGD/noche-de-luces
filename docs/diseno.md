@@ -14,19 +14,21 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - Mano: petardo, luz de bengala, paloma y buscapiés.
 - Especiales: castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones
   (estrella, corazón, árbol, globo y el año que viene). La bomba y los drones se vuelven a cargar solos.
+- Perú: la llorona (torta de 25 tiros que suben llorando con cola blanca), docena de avellanas, abejitas (giran, despegan y se dispersan),
+  rata blanca, mamá rata (levanta polvo y hace brincar a los vecinos), chapana (suelta su hoja de plátano) y salva de 21 camaretazos.
 
 **Reglas**
 - Todo es gratis e ilimitado: sin monedas, niveles ni derrota.
 - Se pueden unir mechas entre artículos; la distancia decide el retraso entre uno y otro.
 - El trueno llega después de la luz, a 343 m/s.
-- El petardo, el buscapiés y la paloma también se encienden en la mano y se avientan.
+- El petardo, el buscapiés, la paloma, la rata blanca y la chapana también se encienden en la mano y se avientan.
 - Las chispas rebotan en paredes, autos y árboles; un cohete que choca estalla ahí mismo.
 - Los vecinos miran, aplauden, se asustan y se apartan de lo encendido. Nunca salen lastimados.
 - Seis vecinos tienen carácter y están en todos los lugares: Doña Chelo pierde la paciencia con el ruido y va a regañar,
   el Tío Beto presume y enciende lo más grande, Toñito sigue al jugador, Don Rafa no oye, Lupita se asusta de todo y Memo graba.
   Los demás solo tienen nombre. Con E se les saluda.
-- El dron vuela hasta 95 m del jugador y 150 m de altura. Desde él se enciende a distancia y se sueltan
-  petardos, palomas y buscapiés ya encendidos; no se coloca nada.
+- El dron vuela hasta 95 m del jugador y 150 m de altura. Desde él se enciende a distancia y se suelta,
+  ya encendido, lo que se puede aventar; no se coloca nada.
 - Los estallidos fuertes hacen ladrar a los perros y disparan las alarmas de los autos cercanos.
 - Los vecinos también encienden lo suyo y contestan desde lejos. Se puede apagar en el menú.
 - El viento se lleva humo, chispas, cohetes y globos. La llovizna deja charcos que reflejan.

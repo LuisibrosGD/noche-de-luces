@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ItemType } from '../core/catalog';
+import { SALUTE } from '../core/schedule';
 import { seeded } from '../core/random';
 import { createPerson } from '../world/people';
 import { canvasTexture } from '../world/textures';
@@ -28,12 +29,18 @@ export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata:
 export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, barril: 0.36, bomba: 0.16, drones: 0.3 };
 
 /** Lo que se puede encender en la mano y aventar. */
-export const THROWABLE: readonly ItemType[] = ['petardo', 'paloma', 'buscapies'];
+export const THROWABLE: readonly ItemType[] = ['petardo', 'paloma', 'buscapies', 'rata', 'chapana'];
 
 /** Largo del tapete de cuetes, que se tiende desde la mecha hacia el frente. */
 export const MAT_LENGTH = 7;
+/** Largo de la hilera de camaretazos. */
+export const SALUTE_LENGTH = 5;
+/** Lugar de cada avellana en su bastidor; la primera, junto a la mecha. */
+export const avellanaX = (i: number) => 0.66 - i * 0.12;
 /** Puntos del suelo que ocupa cada artículo, en metros hacia su frente; casi todos, uno solo. */
-export const FOOTPRINT: Partial<Record<ItemType, number[]>> = { tapete: Array.from({ length: 8 }, (_, i) => (i / 7) * MAT_LENGTH) };
+export const FOOTPRINT: Partial<Record<ItemType, number[]>> = {
+  tapete: Array.from({ length: 8 }, (_, i) => (i / 7) * MAT_LENGTH), camaretazos: Array.from({ length: 7 }, (_, i) => (i / 6) * SALUTE_LENGTH),
+};
 
 export const isRocket = (t: ItemType): t is 'cohete' | 'paracaidas' => t === 'cohete' || t === 'paracaidas';
 
@@ -60,6 +67,13 @@ export const SPECS: Record<ItemType, Spec> = {
   tapete: { name: 'Tapete de cuetes', fuse: 3.4, fuseFrom: [0, 0.04, 0.02], fuseTo: [0.03, 0.06, 0.32], room: 0.3, scare: 5 },
   humo: { name: 'Humo de colores', fuse: 2.4, fuseFrom: [0, 0.2, 0], fuseTo: [0.08, 0.27, 0.03], room: 0.12, scare: 1.4 },
   drones: { name: 'Show de drones', fuse: 1, fuseFrom: [0, 0.3, 0.8], fuseTo: [0, 0.34, 0.82], room: 0.95, scare: 1.6, electric: true },
+  llorona: { name: 'La llorona', fuse: 4.6, fuseFrom: [0.2, 0.09, 0.08], fuseTo: [0.37, 0.04, 0.16], room: 0.3, scare: 4 },
+  avellanas: { name: 'Docena de avellanas', fuse: 3.8, fuseFrom: [0.7, 0.3, 0], fuseTo: [0.86, 0.16, 0.08], room: 0.8, scare: 4 },
+  abejitas: { name: 'Abejitas', fuse: 2.8, fuseFrom: [0.2, 0.03, 0], fuseTo: [0.36, 0.05, 0.08], room: 0.34, scare: 3.4 },
+  rata: { name: 'Rata blanca', fuse: 3, fuseFrom: [0.075, 0.035, 0], fuseTo: [0.19, 0.05, 0.05], room: 0.12, scare: 5.5 },
+  mamarata: { name: 'Mamá rata', fuse: 5.5, fuseFrom: [0.21, 0.1, 0], fuseTo: [0.5, 0.13, 0.12], room: 0.3, scare: 10 },
+  chapana: { name: 'Chapana', fuse: 3.4, fuseFrom: [0, 0.2, 0], fuseTo: [0.08, 0.27, 0.03], room: 0.12, scare: 6 },
+  camaretazos: { name: 'Salva de 21 camaretazos', fuse: 4, fuseFrom: [0, 0.06, 0.1], fuseTo: [0.05, 0.07, 0.36], room: 0.25, scare: 5 },
 };
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -206,6 +220,35 @@ function materials() {
         g.font = '900 58px "Arial Black", Impact, sans-serif';
       }
     }) }),
+    crying: mat({ map: label(1024, 256, ['#0d1b3d', '#27508c'], 'LA LLORONA', '#f2f7ff', (g, w, h) => {
+      for (let i = 0; i < 34; i++) {
+        const x = ((i * 0.618) % 1) * w, y = ((i * 0.377) % 1) * h, r = 6 + ((i * 0.77) % 1) * 9;
+        g.fillStyle = i % 3 ? 'rgba(170,205,255,.5)' : 'rgba(255,255,255,.75)';
+        g.beginPath();
+        g.moveTo(x, y - r * 2);
+        g.quadraticCurveTo(x + r * 1.5, y + r * 0.6, x, y + r);
+        g.quadraticCurveTo(x - r * 1.5, y + r * 0.6, x, y - r * 2);
+        g.fill();
+      }
+    }) }),
+    rat: mat({ color: 0xe9e6de, roughness: 0.85 }),
+    bigRat: mat({ map: label(1024, 256, ['#d3221d', '#8d0d12'], 'MAMÁ RATA', '#ffe9b8', stars('rgba(255,233,184,.35)', 18)) }),
+    pink: mat({ color: 0xd98c92 }),
+    leaf: mat({ roughness: 1, map: canvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#a3854c';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 90; i++) {
+        g.fillStyle = i % 3 ? `rgba(70,48,18,${0.12 + 0.25 * ((i * 0.37) % 1)})` : 'rgba(222,196,132,.35)';
+        g.fillRect(((i * 0.618) % 1) * w, 0, 1 + (i % 4), h);
+      }
+    }) }),
+    beeBody: mat({ roughness: 0.5, map: canvasTexture(64, 128, (g, w, h) => {
+      g.fillStyle = '#ffc21a';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#19130c';
+      for (const y of [0.24, 0.46, 0.68]) g.fillRect(0, y * h, w, h * 0.11);
+    }) }),
+    wing: mat({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
     iron: mat({ color: 0x3d3f44, roughness: 0.5, metalness: 0.6 }),
     pipe: mat({ map: label(512, 512, ['#26282e', '#131418'], 'BOMBA', '#ffb347', stars('rgba(255,179,71,.35)', 12)), roughness: 0.55 }),
     shell: mat({ map: label(256, 128, ['#d9b98a', '#b8925c'], 'FERIA', '#c2261c', stars('rgba(194,38,28,.5)', 8)), roughness: 0.9 }),
@@ -497,6 +540,46 @@ function bull(m: ReturnType<typeof materials>) {
   return g;
 }
 
+/** Tubo con cara de rata, echado de costado; su mecha hace de cola. */
+function rat(g: THREE.Group, m: ReturnType<typeof materials>, r: number, length: number, skin: THREE.Material) {
+  const eye = m.tube, x = -length / 2;
+  g.add(mesh(new THREE.CylinderGeometry(r, r, length, 22).rotateZ(Math.PI / 2), [skin, m.clay, m.paper], 0, r));
+  const nose = mesh(new THREE.ConeGeometry(r * 0.98, r * 1.9, 20).rotateZ(Math.PI / 2), m.rat, x - r * 0.95, r);
+  g.add(nose, mesh(new THREE.SphereGeometry(r * 0.17, 10, 8), m.pink, x - r * 1.9, r));
+  for (const s of [-1, 1]) {
+    const ear = mesh(new THREE.SphereGeometry(r * 0.42, 14, 10).scale(0.3, 1, 1), m.rat, x - r * 0.05, r * 1.95, s * r * 0.62);
+    g.add(ear, mesh(new THREE.SphereGeometry(r * 0.29, 12, 8).scale(0.3, 1, 1), m.pink, x - r * 0.15, r * 1.95, s * r * 0.62));
+    g.add(mesh(new THREE.SphereGeometry(r * 0.13, 10, 8), eye, x - r * 0.72, r * 1.42, s * r * 0.42));
+    for (const k of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(r * 0.015, r * 0.015, r * 1.1, 4).rotateX(Math.PI / 2 + k * 0.25), eye, x - r * 1.6, r, s * r * 0.6));
+    for (const f of [-0.3, 0.32]) g.add(mesh(new THREE.SphereGeometry(r * 0.24, 8, 6).scale(1.5, 0.5, 1), m.pink, f * length, r * 0.12, s * r * 0.8));
+  }
+}
+
+/** Atado de hoja de plátano seca, amarrado en las dos puntas. */
+function wrapped(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const side = [[0.03, 0], [0.018, 0.022], [0.043, 0.045], [0.05, 0.1], [0.043, 0.152], [0.018, 0.176], [0.034, 0.205]].map(([x, y]) => new THREE.Vector2(x, y));
+  const body = mesh(new THREE.LatheGeometry(new THREE.SplineCurve(side).getPoints(26), 9), new THREE.MeshStandardMaterial({ map: m.leaf.map, roughness: 1, side: THREE.DoubleSide, flatShading: true }));
+  g.add(body);
+  for (const y of [0.023, 0.175]) g.add(mesh(new THREE.TorusGeometry(0.02, 0.005, 6, 16).rotateX(Math.PI / 2), m.stick, 0, y));
+  for (let i = 0; i < 5; i++) {
+    const tip = mesh(new THREE.PlaneGeometry(0.022, 0.06), body.material as THREE.Material, Math.cos(i * 1.26) * 0.033, 0.215, Math.sin(i * 1.26) * 0.033);
+    tip.rotation.set(0, -i * 1.26 + Math.PI / 2, 0);
+    tip.rotateX(-0.5);
+    g.add(tip);
+  }
+}
+
+function bee(m: ReturnType<typeof materials>) {
+  const b = new THREE.Group();
+  b.add(mesh(new THREE.CapsuleGeometry(0.02, 0.034, 6, 14).rotateX(Math.PI / 2), m.beeBody, 0, 0.022), mesh(new THREE.SphereGeometry(0.016, 12, 9), m.tube, 0, 0.024, -0.042));
+  for (const s of [-1, 1]) {
+    const wing = mesh(new THREE.CircleGeometry(0.028, 14).scale(1, 0.55, 1).rotateX(-Math.PI / 2), m.wing, s * 0.032, 0.043, 0.002);
+    wing.rotation.z = s * 0.3;
+    b.add(wing);
+  }
+  return b;
+}
+
 export function buildModel(type: ItemType): THREE.Group {
   const m = M();
   const g = new THREE.Group();
@@ -649,6 +732,53 @@ export function buildModel(type: ItemType): THREE.Group {
     case 'bomba':
       mortar(g, m);
       break;
+    case 'llorona':
+      g.add(mesh(new THREE.BoxGeometry(0.42, 0.26, 0.42), [m.crying, m.crying, m.foil, m.paper, m.crying, m.crying], 0, 0.13));
+      for (let i = 0; i < 25; i++) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12), m.tube, ((i % 5) - 2) * 0.074, 0.262, (Math.floor(i / 5) - 2) * 0.074));
+      break;
+    case 'avellanas':
+      for (const s of [-1, 1]) {
+        g.add(mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.42, 8), m.bamboo, s * 0.76, 0.21), mesh(new THREE.BoxGeometry(0.06, 0.03, 0.36), m.knot, s * 0.76, 0.015));
+      }
+      for (const z of [-0.026, 0.026]) for (const y of [0.16, 0.36]) g.add(mesh(new THREE.CylinderGeometry(0.009, 0.009, 1.56, 6).rotateZ(Math.PI / 2), m.bamboo, 0, y, z));
+      for (let i = 0; i < 12; i++) {
+        const c = new THREE.Group();
+        c.name = `avellana${i}`;
+        c.position.set(avellanaX(i), 0.05, 0);
+        c.add(mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.78, 6), m.stick, 0, 0.36), mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.14, 14), i % 2 ? m.red : m.bamboo, 0, 0.72),
+          mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.014, 14), m.knot, 0, 0.665), mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.014, 14), m.knot, 0, 0.775));
+        g.add(c);
+      }
+      break;
+    case 'abejitas':
+      g.add(mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.012, 30), m.paper, 0, 0.006));
+      for (let i = 0; i < 10; i++) {
+        const b = bee(m), inner = i > 6, a = inner ? ((i - 7) / 3) * Math.PI * 2 : (i / 7) * Math.PI * 2, r = inner ? 0.06 : 0.155;
+        b.name = `abeja${i}`;
+        b.position.set(Math.cos(a) * r, 0.012, Math.sin(a) * r);
+        b.rotation.y = -a - Math.PI / 2;
+        g.add(b);
+      }
+      break;
+    case 'rata':
+      rat(g, m, 0.032, 0.15, m.rat);
+      break;
+    case 'mamarata':
+      rat(g, m, 0.1, 0.42, m.bigRat);
+      break;
+    case 'chapana':
+      wrapped(g, m);
+      break;
+    case 'camaretazos': {
+      const tubes = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.042, 0.05, 0.19, 16), [m.iron, m.tube, m.iron], SALUTE);
+      const at = new THREE.Matrix4();
+      for (let i = 0; i < SALUTE; i++) tubes.setMatrixAt(i, at.makeTranslation(0, 0.095, -(i / (SALUTE - 1)) * SALUTE_LENGTH));
+      tubes.castShadow = true;
+      tubes.frustumCulled = false;
+      g.add(tubes, mesh(new THREE.BoxGeometry(0.1, 0.02, SALUTE_LENGTH + 0.2), m.knot, 0, 0.01, -SALUTE_LENGTH / 2));
+      g.add(mesh(new THREE.CylinderGeometry(0.0045, 0.0045, SALUTE_LENGTH + 0.1, 5).rotateX(Math.PI / 2), m.stick, 0.055, 0.05, -SALUTE_LENGTH / 2 + 0.05));
+      break;
+    }
     case 'bengala':
       break;
   }

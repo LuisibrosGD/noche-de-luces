@@ -56,6 +56,59 @@ export function whistlerShots(r: Rng): WhistlerShot[] {
   return shots;
 }
 
+/** Llorona, 25 tiros: lloran uno tras otro, luego de dos en dos, y los últimos cinco juntos. */
+export function lloronaShots(r: Rng): Shot[] {
+  const shots: Shot[] = [];
+  let at = 0.2;
+  for (let i = 0; i < 25; i++) {
+    const pair = i >= 10, finale = i >= 20;
+    const tilt = finale ? (i - 22) * 0.15 : pair ? (i % 2 ? 0.13 : -0.13) + range(r, -0.03, 0.03) : range(r, -0.07, 0.07);
+    shots.push({ at, tilt, finale });
+    at += finale ? 0.09 : pair ? (i % 2 ? 1.5 : 0.22) : range(r, 1, 1.25);
+    if (i === 19) at += 0.5;
+  }
+  return shots;
+}
+
+/** Una docena de avellanas: cada vez más seguidas y las tres últimas casi a la vez. */
+export function avellanaShots(r: Rng): Shot[] {
+  let at = 0.15;
+  return Array.from({ length: 12 }, (_, i) => {
+    const shot = { at, tilt: range(r, -0.09, 0.09), finale: i >= 9 };
+    at += i >= 8 ? (i === 8 ? 1.2 : 0.14) : 1 - i * 0.075;
+    return shot;
+  });
+}
+
+/** Salva de 21 camaretazos, pareja como un saludo. */
+export const SALUTE = 21;
+export const saluteAt = (i: number) => 0.1 + i * 0.78;
+
+export interface Bee { wake: number; heading: number; /** Metros por segundo que avanza ya en el aire. */ speed: number; spin: number; life: number }
+/** Segundos que gira en el piso antes de despegar. */
+export const BEE_GROUND = 1.15;
+
+/** Abejitas: despiertan a destiempo y cada una toma su rumbo. */
+export function beeSwarm(r: Rng, n = 10): Bee[] {
+  const turn = r() * Math.PI * 2;
+  return Array.from({ length: n }, (_, i) => ({
+    wake: 0.1 + i * 0.42 + range(r, 0, 0.2), heading: turn + i * 2.4 + range(r, -0.25, 0.25), speed: range(r, 1.6, 3.8), spin: r() < 0.5 ? -1 : 1, life: BEE_GROUND + range(r, 2, 2.7),
+  }));
+}
+
+/** Dónde va una abejita a los `t` segundos de despertar, respecto a donde estaba. */
+export function beeAt(b: Bee, t: number) {
+  const g = Math.min(t, BEE_GROUND), u = Math.max(0, t - BEE_GROUND);
+  // En el piso abre círculos; en el aire los sigue mientras se aleja.
+  const wide = 0.42 * Math.min(1, t / 0.6) + 0.5 * Math.min(1, u), a = b.heading + b.spin * (9 * g + 7.5 * u);
+  const out = 0.35 * g + b.speed * u;
+  return {
+    x: Math.sin(b.heading) * out + (Math.sin(a) - Math.sin(b.heading)) * wide,
+    y: 1.1 * u + 2.9 * u * u,
+    z: Math.cos(b.heading) * out + (Math.cos(a) - Math.cos(b.heading)) * wide,
+  };
+}
+
 export interface MatShot { at: number; /** Qué tan lejos de la mecha, de 0 a 1. */ along: number; /** 1 es un petardo. */ power: number }
 
 /** Tapete: truena parejo de punta a punta, cada vez más aprisa, y remata con tres fuertes. */

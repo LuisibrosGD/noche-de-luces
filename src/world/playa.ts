@@ -213,7 +213,7 @@ export function createPlaya(): Place {
     floor: SEA_Y + 0.02,
     puddles: null,
     sea: SEA_Y,
-    beds: [['sea', 0.5]],
+    beds: [['sea', 0.25]],
     echo: 0.3,
     bell: { x: 30, y: 14, z: 60 },
     update: (time) => {

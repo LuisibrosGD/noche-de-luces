@@ -8,8 +8,8 @@ import { scorch, shreds } from './models';
 import { any, C, mul, rnd, VIVID } from './palette';
 import { randomKind, type Show } from './show';
 
-/** Tronido en `p`: destello, chispas, humo, sonido y sacudida. `power` 1 es un petardo. */
-export function thunder(show: Show, p: Vec, power: number) {
+/** Tronido en `p`: destello, chispas, humo, sonido y sacudida. `power` 1 es un petardo; `tone` mayor que 1 suena más seco. */
+export function thunder(show: Show, p: Vec, power: number, tone = 1) {
   const q = Math.sqrt(power);
   show.flare(p, mul(C.blanco, 4.5), 1 * q, 0.08);
   show.flare(p, mul(C.naranja, 1), 2.6 * q, 0.15);
@@ -24,19 +24,19 @@ export function thunder(show: Show, p: Vec, power: number) {
     });
   }
   show.puffs(p, Math.round(16 * q), { spread: 0.25 * q, speed: 1.5 * q, size: 0.35 * q, grow: 0.4, alpha: 0.34, life: 4.5 });
-  show.audio.play('bang', p, { gain: 1.7 * q, rate: 1 / Math.sqrt(q), reach: 26 * q, echo: 0.75 });
+  show.audio.play('bang', p, { gain: 1.7 * q, rate: tone / Math.sqrt(q), reach: 26 * q, echo: 0.75 / tone });
   if (power > 1.5) show.audio.play('boom', p, { gain: 0.8, rate: 1.3, reach: 40, echo: 0.6 });
   show.blast(p, power);
 }
 
 /** El artículo entero truena y deja sus restos. */
-export function bang(it: Item, power: number) {
+export function bang(it: Item, power: number, tone = 1) {
   const { show } = it;
   const q = Math.sqrt(power);
   const p = it.world(0, 0, 0);
   p.y += 0.12;
   if (it.type === 'paloma' && it.body && !it.dropped && p.y > show.place.height(p.x, p.z) + 1.2) show.record('aire', 1, it);
-  thunder(show, p, power);
+  thunder(show, p, power, tone);
   it.group.clear();
   it.group.rotation.set(0, Math.random() * 7, 0);
   // Los restos solo quedan si estalló en el suelo, no en el aire ni en la mano.
