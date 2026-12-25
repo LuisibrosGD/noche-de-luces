@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { Vec } from '../core/ballistics';
 import { LIGHT_COUNT } from './lights';
-import { ParticleBuffer } from './particleBuffer';
+import type { Track } from '../core/tape';
+import { ParticleBuffer, type Chunk } from './particleBuffer';
+import type { RGB } from './sparks';
 import { TRAJECTORY_GLSL, WIND } from './trajectory';
 
 export interface Puff {
@@ -16,7 +18,10 @@ export interface Puff {
   drag?: number;
   /** Positivo cae, negativo sube. */
   gravity?: number;
+  /** Gris del humo, de 0 a 1. */
   tint?: number;
+  /** Humo pintado: además de la luz que le llega, brilla un poco para que su color se distinga de noche. */
+  color?: RGB;
 }
 
 const vertex = /* glsl */ `
@@ -50,7 +55,7 @@ void main() {
   }
   vec3 ds = uSkyPos - w;
   light += uSkyColor * (0.05 + 90.0 / (400.0 + dot(ds, ds)));
-  vColor = a2.rgb * light / (1.0 + max(max(light.r, light.g), light.b) * 0.7);
+  vColor = a2.rgb * light / (1.0 + max(max(light.r, light.g), light.b) * 0.7) + a3.rgb * (1.0 + uAmbient * 4.0);
   vUv = position.xy;
   vY = w.y;
   vAlpha = a5.z * smoothstep(0.0, 0.08, t) * pow(1.0 - t, 1.4) * smoothstep(0.25, 1.6, -mv.z);
@@ -112,7 +117,7 @@ export class Smoke {
     uSkyColor: { value: new THREE.Color(0, 0, 0) },
   };
 
-  constructor(capacity = 2600) {
+  constructor(capacity = 4200) {
     this.buf = new ParticleBuffer(capacity);
     this.mesh = new THREE.Mesh(
       this.buf.geometry,
@@ -130,14 +135,21 @@ export class Smoke {
 
   emit(s: Puff) {
     const [d, o] = this.buf.next();
-    const c = s.tint ?? 0.8;
-    d.set([s.p.x, s.p.y, s.p.z, s.birth, s.v.x, s.v.y, s.v.z, s.life, c, c, c, s.size, 0, 0, 0,
+    const [r, g, b] = s.color ?? Array<number>(3).fill(s.tint ?? 0.8);
+    // Cada bocanada con su propio brillo: si fueran idénticas, la columna se vería plana.
+    const own = s.color ? 0.02 + Math.random() ** 2 * 0.2 : 0;
+    d.set([s.p.x, s.p.y, s.p.z, s.birth, s.v.x, s.v.y, s.v.z, s.life, r, g, b, s.size, r * own, g * own, b * own,
       Math.max(s.drag ?? 1.2, 0.01), s.gravity ?? -0.3, WIND.x, WIND.z, 0,
       Math.random() * 6.28, (Math.random() - 0.5) * 0.5, s.alpha, s.grow], o);
   }
 
+  /** Para la repetición: anotar lo que se emite, vaciar el anillo y volver a escribir lo anotado. */
+  tape(to: Track<Chunk> | null) { this.buf.tape = to; }
+  stash() { return this.buf.stash(); }
+  load(c: Chunk) { this.buf.load(c); }
+
   update(time: number) {
     this.uniforms.uTime.value = time;
-    this.buf.flush();
+    this.buf.flush(time);
   }
 }

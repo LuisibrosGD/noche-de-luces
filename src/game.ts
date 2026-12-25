@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { FuseNetwork, type Link } from './core/fuseNetwork';
 import { Hands } from './hands';
 import { fuseSpit, Item } from './items/item';
+import type { Vec } from './core/ballistics';
 import type { Threat } from './core/crowdRules';
 import { flyCan } from './items/toys';
-import { buildModel, BULK, POST_X, rocketBody, SPECS, THROWABLE, TYPES, type ItemType } from './items/models';
+import { TYPES, type ItemType } from './core/catalog';
+import { buildModel, BULK, FOOTPRINT, isRocket, POST_X, rocketBody, SPECS, THROWABLE } from './items/models';
 import { randomKind, type Show } from './items/show';
 import type { Player } from './player';
 
@@ -28,7 +30,9 @@ export class Game {
   private net = new FuseNetwork(FUSE_SPEED);
   private cords = new Map<Link, { mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3 }>();
   private cordMaterial = new THREE.MeshStandardMaterial({ color: 0x4f9a57, roughness: 0.9 });
-  private world = new THREE.Group();
+  /** Lo que está en la calle, y aparte las ayudas que solo ve el jugador. */
+  readonly world = new THREE.Group();
+  readonly tools = new THREE.Group();
   private ghosts = new Map<ItemType, THREE.Group>();
   private ghostOk = new THREE.MeshBasicMaterial({ color: 0x9fe8b0, transparent: true, opacity: 0.34, depthWrite: false });
   private ghostBad = new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.34, depthWrite: false });
@@ -45,8 +49,10 @@ export class Game {
   private current: Item | null = null;
   private chain = 0;
   private visited = new Set<string>();
-  /** Desde el dron no se coloca nada, pero se enciende a cualquier distancia. */
+  /** Desde el dron no se coloca nada: se deja caer lo que cabe en la mano y se enciende a cualquier distancia. */
   remote = false;
+  /** Velocidad del dron, que hereda lo que se suelta. */
+  momentum: () => { x: number; y: number; z: number } = () => ({ x: 0, y: 0, z: 0 });
   /** Vecino que el jugador tiene enfrente, y cómo saludarlo. */
   neighbor: () => { name: string; greet: () => void } | null = () => null;
   readonly hands: Hands;
@@ -76,20 +82,20 @@ export class Game {
     this.preview.visible = false;
     for (const t of TYPES) {
       const g = buildModel(t);
-      if (t === 'cohete') g.add(rocketBody());
+      if (isRocket(t)) g.add(rocketBody(t));
       g.visible = false;
       g.traverse((o) => { o.castShadow = false; });
       this.ghosts.set(t, g);
-      this.world.add(g);
+      this.tools.add(g);
     }
-    this.world.add(this.marker, this.preview);
-    scene.add(this.world);
+    this.tools.add(this.marker, this.preview);
+    scene.add(this.world, this.tools);
   }
 
   // --- Acciones del jugador ---
 
   place() {
-    if (this.remote) return this.hud.toast('Regresa con P para colocar pirotecnia');
+    if (this.remote) return this.letGo();
     if (this.selected === 'bengala') {
       if (this.hands.lightSparkler()) this.show.audio.play('click', this.show.eye, { gain: 0.5 });
       return;
@@ -132,9 +138,30 @@ export class Game {
     this.hands.throwing();
   }
 
+  /** Desde el dron: lo deja caer ya encendido, con el impulso que lleva. */
+  private letGo() {
+    if (!THROWABLE.includes(this.selected)) return this.hud.toast('Desde el dron se sueltan petardos, palomas y buscapiés');
+    if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
+    const { x, y, z } = this.camera.position;
+    const item = new Item(this.nextId++, this.selected, { x, y: y - 0.45, z }, Math.random() * 7, this.show);
+    item.dropped = true;
+    this.items.set(item.id, item);
+    this.world.add(item.group);
+    item.ignite();
+    item.toss(this.momentum());
+    this.chain = 0;
+    this.started();
+    this.show.audio.play('click', this.show.eye, { gain: 0.5 });
+  }
+
   /** Cabe algo de ese radio ahí. */
   vacant(x: number, z: number, room: number) {
-    return [...this.items.values()].every((i) => i.state === 'spent' || Math.hypot(i.group.position.x - x, i.group.position.z - z) > i.spec.room + room);
+    return [...this.items.values()].every((i) => i.state === 'spent' || i.held || this.footprint(i.type, i.group.position, i.group.rotation.y).every((f) => Math.hypot(f.x - x, f.z - z) > i.spec.room + room));
+  }
+
+  /** Puntos del suelo que ocupa; el tapete es largo y no basta con su centro. */
+  private footprint(type: ItemType, p: { x: number; z: number }, yaw: number) {
+    return (FOOTPRINT[type] ?? [0]).map((d) => ({ x: p.x - Math.sin(yaw) * d, z: p.z - Math.cos(yaw) * d }));
   }
 
   /** Un vecino coloca y enciende algo suyo. */
@@ -160,6 +187,26 @@ export class Game {
     this.show.record('lugares', this.visited.size);
   }
 
+  /** Lo encendido por el jugador; un globo que ya va por el cielo no cuenta, porque tarda mucho en perderse. */
+  private get mine() {
+    return [...this.items.values()].filter((i) => i.owner === 'jugador' && (i.state === 'fuse' || i.state === 'active') && !(i.type === 'cantoya' && i.group.position.y > 20));
+  }
+  get burning() { return this.mine.length > 0; }
+
+  /** Punto medio de lo que está encendido, para que las cámaras de la repetición sepan a dónde ir. */
+  stage(): Vec | null {
+    const all = this.mine.map((i) => i.focus ?? i.group.position);
+    if (!all.length) return null;
+    const x = all.reduce((s, p) => s + p.x, 0) / all.length, z = all.reduce((s, p) => s + p.z, 0) / all.length;
+    return { x, y: this.show.place.height(x, z), z };
+  }
+
+  /** Algo del jugador que está en lo alto y conviene ver. */
+  aloft(): Vec | null {
+    const p = this.mine.find((i) => i.sky)?.sky;
+    return p ? { x: p.x, y: p.y, z: p.z } : null;
+  }
+
   /** Lo que los vecinos prefieren tener lejos. */
   threats(): (Threat & { y: number })[] {
     const out: (Threat & { y: number })[] = [];
@@ -167,7 +214,8 @@ export class Game {
       if (i.state !== 'fuse' && i.state !== 'active') continue;
       // Los dulces ya no asustan a nadie, ni el globo que va por el cielo.
       if (i.extras.length || i.group.position.y > 3) continue;
-      out.push({ x: i.group.position.x, z: i.group.position.z, r: i.spec.scare, y: i.type === 'castillo' ? 4 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
+      const at = i.focus ?? i.group.position;
+      out.push({ x: at.x, z: at.z, r: i.spec.scare, y: i.type === 'castillo' ? 4 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
     }
     return out;
   }
@@ -313,8 +361,9 @@ export class Game {
       p.y = this.show.place.height(p.x, p.z);
       const room = SPECS[this.selected].room;
       const m = Math.max(0.2, room);
-      const free = !this.show.place.solids.some((b) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m);
-      const clear = [...this.items.values()].every((i) => i.state === 'spent' || i.held || i.group.position.distanceTo(p) > i.spec.room + room);
+      const spots = this.footprint(this.selected, p, this.player.yaw);
+      const free = !this.show.place.solids.some((b) => spots.some((s) => s.x > b.x0 - m && s.x < b.x1 + m && s.z > b.z0 - m && s.z < b.z1 + m));
+      const clear = spots.every((s) => this.vacant(s.x, s.z, room));
       this.spot = { p, ok: free && clear, taken: !clear };
     }
 
@@ -386,7 +435,8 @@ export class Game {
     const t = this.target;
     if (this.remote) {
       return this.hud.hint(
-        t ? `Mantén ${key('E')} para encender a distancia: ${t.spec.name}` : `${key('W')} avanza hacia donde miras · ${key('Espacio')} sube · ${key('Q')} baja · ${key('P')} regresa`,
+        t ? `Mantén ${key('E')} para encender a distancia: ${t.spec.name}`
+          : `${THROWABLE.includes(this.selected) ? `${key('Clic')} suelta: ${SPECS[this.selected].name} · ` : ''}${key('Espacio')} sube · ${key('Q')} baja · ${key('P')} regresa`,
         this.held / HOLD,
       );
     }
@@ -398,7 +448,7 @@ export class Game {
     }
     if (t) {
       return this.hud.hint(
-        `Mantén ${key('E')} para encender · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
+        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : 'encender'} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
         this.held / HOLD,
       );
     }

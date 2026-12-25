@@ -11,15 +11,18 @@ import { Smoke } from './engine/smoke';
 import { Sparks } from './engine/sparks';
 import { Drone } from './drone';
 import { Game } from './game';
-import { TYPES } from './items/models';
 import { Show } from './items/show';
+import { Replay } from './replay';
 import { Player } from './player';
-import { KEYS, Ui } from './ui';
+import { Picker, type ItemType } from './core/catalog';
+import { THROWABLE } from './items/models';
+import { Ui } from './ui';
 import { createSky } from './world/sky';
 import { NewYear } from './newYear';
 import { Challenges } from './core/challenges';
 import { PLACES } from './world/places';
 import type { Place, PlaceId } from './world/place';
+import { Daylight, HOURS, type HourId } from './world/hour';
 import { Weather, WEATHERS, type WeatherId } from './world/weather';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -41,19 +44,31 @@ function boot() {
   const smoke = new Smoke();
   const lights = new Lights(smoke, () => { renderer.shadowMap.needsUpdate = true; });
   const audio = new Audio();
+  let mode: 'cover' | 'play' | 'pause' | 'replay' = 'cover';
   const sky = createSky();
   const show = new Show(sparks, smoke, lights, audio);
   const weather = new Weather(audio, smoke);
+  const daylight = new Daylight(sky.uniforms, smoke, sparks);
+  scene.fog = daylight.fog;
   scene.add(sky.mesh, weather.group, lights.group, smoke.mesh, sparks.mesh);
 
   const player = new Player(camera);
-  player.onStep = (p) => audio.play('step', { x: p.x, y: 0, z: p.z }, { gain: 0.16, echo: 0.05 });
+  player.onStep = (p) => {
+    const snowy = weather.snow > 0.5;
+    audio.play(snowy ? 'crunch' : 'step', { x: p.x, y: 0, z: p.z }, { gain: snowy ? 0.34 : 0.16, echo: 0.05 });
+  };
   player.onLand = (p) => audio.play('step', { x: p.x, y: 0, z: p.z }, { gain: 0.42, rate: 0.8, echo: 0.08 });
   show.onBlast = (shake, ringing) => {
     player.addShake(shake);
     audio.ring(ringing);
   };
   const crowd = new Crowd(scene, show);
+  weather.walkers = function* () {
+    // En la repetición el suelo ya tiene las huellas que tenía.
+    if (mode === 'replay') return;
+    if (mode === 'play') yield [player, { x: player.pos.x, z: player.pos.z, size: 1 }];
+    yield* crowd.walkers();
+  };
   const game = new Game(scene, camera, show, player, ui);
   crowd.lend = (type, x, z) => game.lend(type, x, z);
   crowd.vacant = (x, z, room) => game.vacant(x, z, room);
@@ -67,13 +82,17 @@ function boot() {
     game.remote = false;
     ui.drone(null);
   };
+  game.momentum = () => drone.velocity;
   const newYear = new NewYear(show, crowd, game, ui);
+
+  const replay = new Replay(scene, camera, show, game, crowd, player);
 
   // --- Lugares ---
   const built = new Map<PlaceId, Place>();
   let place!: Place;
   const enter = (id: PlaceId) => {
     land();
+    replay.clear();
     if (place) {
       game.clear();
       newYear.stop();
@@ -86,6 +105,7 @@ function boot() {
     place = next;
     scene.add(place.group);
     sky.uniforms.uShore.value = place.sea === null ? 0 : 1;
+    daylight.set(daylight.kind, place);
     show.enter(place);
     player.enter(place);
     weather.enter(place);
@@ -126,7 +146,9 @@ function boot() {
   game.places = Array.isArray(saved.places) ? saved.places : [];
   ui.goals(goals);
   enter(saved.place in PLACES ? saved.place : 'calle');
-  weather.set(saved.weather in WEATHERS ? saved.weather : 'despejado');
+  weather.set(saved.weather in WEATHERS ? saved.weather : 'despejado', true);
+  daylight.set(saved.hour in HOURS ? saved.hour : 'noche', place);
+  ui.markHour(daylight.kind);
   ui.markWeather(weather.kind);
   const applySettings = () => {
     audio.setVolume(+ui.volume.value);
@@ -134,7 +156,7 @@ function boot() {
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
         volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, goals: goals.list, places: game.places,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
@@ -147,6 +169,10 @@ function boot() {
   };
   ui.onWeather = (id) => {
     weather.set(id as WeatherId);
+    applySettings();
+  };
+  ui.onHour = (id) => {
+    daylight.set(id as HourId, place);
     applySettings();
   };
   let toured = game.places.length;
@@ -164,16 +190,16 @@ function boot() {
   };
 
   // --- Entrar, pausar y controles ---
-  let mode: 'cover' | 'play' | 'pause' = 'cover';
   // Si el navegador no deja capturar el mouse, se mira arrastrando.
   let drag = false;
   let down: { x: number; y: number; moved: boolean } | null = null;
 
-  const pick = (i: number) => {
-    game.selected = TYPES[(i + TYPES.length) % TYPES.length];
-    ui.select(game.selected);
+  const picker = new Picker('cohete');
+  const pick = (t: ItemType) => {
+    game.selected = t;
+    ui.select(t);
   };
-  pick(3);
+  pick(picker.selected);
 
   ui.showMenu(true, false);
 
@@ -212,17 +238,43 @@ function boot() {
     audio.pause(true);
     ui.showMenu(true, true);
   };
+  const watch = () => {
+    if (!replay.take.ready) return ui.toast('Enciende algo: aquí se repite tu show');
+    player.releaseKeys();
+    game.hold(false);
+    game.release();
+    land();
+    mode = 'replay';
+    replay.start();
+  };
+  const back = () => {
+    if (mode !== 'replay') return;
+    replay.stop();
+    ui.replay(null);
+    mode = 'play';
+  };
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) {
       everLocked = true;
       drag = false;
       down = null;
-    } else if (!drag) pause();
+    } else if (!drag) {
+      back();
+      pause();
+    }
   });
   addEventListener('blur', () => { player.releaseKeys(); game.hold(false); game.release(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { back(); pause(); } });
 
   addEventListener('keydown', (e) => {
+    if (mode === 'replay' && !e.repeat) {
+      if (/^(KeyV|Escape)$/.test(e.code)) back();
+      else if (/^(Space|Enter|Tab)$/.test(e.code)) {
+        e.preventDefault();
+        replay.next();
+      }
+      return;
+    }
     if (mode !== 'play') return;
     if (e.code === 'Escape') {
       document.exitPointerLock();
@@ -239,23 +291,26 @@ function boot() {
         player.releaseKeys();
         drone.takeOff();
         game.remote = true;
+        // Arriba solo sirve lo que se deja caer.
+        if (!THROWABLE.includes(picker.selected)) pick(picker.choose('paloma'));
         crowd.spotDrone();
       }
     }
     else if (drone.flying && /^(Space|KeyQ)$/.test(e.code)) player.key(e.code, true);
     else if (e.code === 'Space') player.jump();
-    else if (e.code === 'KeyF') game.grab();
+    else if (e.code === 'KeyF') { if (drone.flying) game.place(); else game.grab(); }
     else if (e.code === 'KeyQ') game.link();
+    else if (e.code === 'KeyV') watch();
     else if (e.code === 'KeyT') ui.toggleGoals();
     else if (e.code === 'KeyX') game.removeTarget();
     else if (e.code === 'KeyR' && !e.ctrlKey) {
       game.clear();
       crowd.hush();
     }
+    else if (e.code === 'Tab') pick(picker.turn(e.shiftKey ? -1 : 1));
     else {
-      const name = /^(?:Digit|Numpad|Key)(\w)$/.exec(e.code)?.[1];
-      const item = TYPES.findIndex((t) => KEYS[t] === name);
-      if (item >= 0) pick(item);
+      const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
+      if (n) pick(picker.number(+n));
       else player.key(e.code, true);
     }
   });
@@ -265,10 +320,11 @@ function boot() {
     player.key(e.code, false);
   });
   addEventListener('wheel', (e) => {
-    if (mode === 'play') pick(TYPES.indexOf(game.selected) + Math.sign(e.deltaY));
+    if (mode === 'play' && e.deltaY) pick(picker.step(Math.sign(e.deltaY)));
   }, { passive: true });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
+    if (mode === 'replay') return replay.next();
     if (mode !== 'play') return;
     if (e.button === 2) return game.link();
     if (e.button !== 0) return;
@@ -290,10 +346,41 @@ function boot() {
   });
 
   // --- Bucle ---
+  /** Cuántas veces más se recuerda la tecla de la repetición; después ya se sabe. */
+  let reminders = 3;
   const forward = new THREE.Vector3();
   const up = new THREE.Vector3();
+  /** Cielo, clima, luces y chispas en el instante `now`, que en la repetición no es el del juego. */
+  const scenery = (dt: number, now: number) => {
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(forward);
+    up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    audio.listen(camera.position, forward, up);
+    lights.update(now, camera.position);
+    // Como el ojo: se cierra rápido ante mucha luz y se abre despacio.
+    const exposure = 1.15 / (1 + Math.min(6, Math.max(0, lights.glare - 2.4)) * 0.24);
+    const pace = exposure < renderer.toneMappingExposure ? 9 : 1.6;
+    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-dt * pace));
+    sky.uniforms.uTime.value = now;
+    sky.uniforms.uCloud.value = weather.overcast;
+    sky.uniforms.uGlow.value.copy(lights.skyGlow);
+    sky.uniforms.uGlowDir.value.copy(lights.skyDir);
+    daylight.update(weather.snow, lights.skyGlow);
+    const h = renderer.domElement.height;
+    place.update(now, (camera.projectionMatrix.elements[5] * h) / 2);
+    smoke.update(now);
+    sparks.update(now, camera, renderer.domElement.width, h);
+  };
   const frame = (dt: number) => {
-    if (mode !== 'pause') {
+    if (mode === 'replay') {
+      const t = replay.update(dt);
+      if (t === null) back();
+      else {
+        ui.replay(replay.label, replay.progress);
+        weather.update(dt, t, camera.position, lights.skyGlow);
+        scenery(dt, t);
+      }
+    } else if (mode !== 'pause') {
       show.now += dt;
       if (mode === 'cover') {
         const c = place.cover;
@@ -310,8 +397,6 @@ function boot() {
       else show.body.set(player.pos.x, player.ground, player.pos.z);
       camera.getWorldDirection(forward);
       show.gaze.copy(forward);
-      up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      audio.listen(camera.position, forward, up);
       show.timeline.update(show.now);
       weather.update(dt, show.now, camera.position, lights.skyGlow);
       if (mode === 'play') {
@@ -321,19 +406,13 @@ function boot() {
       crowd.busy = mode !== 'play' || newYear.celebrating;
       place.tick?.(show, dt);
       crowd.update(dt, game.threats());
-      lights.update(show.now, camera.position);
-      // Como el ojo: se cierra rápido ante mucha luz y se abre despacio.
-      const exposure = 1.15 / (1 + Math.min(6, Math.max(0, lights.glare - 2.4)) * 0.24);
-      const pace = exposure < renderer.toneMappingExposure ? 9 : 1.6;
-      renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (1 - Math.exp(-dt * pace));
-      sky.uniforms.uTime.value = show.now;
-      sky.uniforms.uCloud.value = weather.wetness;
-      sky.uniforms.uGlow.value.copy(lights.skyGlow);
-      sky.uniforms.uGlowDir.value.copy(lights.skyDir);
-      const h = renderer.domElement.height;
-      place.update(show.now, (camera.projectionMatrix.elements[5] * h) / 2);
-      smoke.update(show.now);
-      sparks.update(show.now, camera, renderer.domElement.width, h);
+      // Jirones de neblina que se arrastran a ras del suelo.
+      if (daylight.misty && Math.random() < 5 * dt) {
+        const a = Math.random() * 7, d = 3 + Math.random() * 24, x = camera.position.x + Math.cos(a) * d, z = camera.position.z + Math.sin(a) * d;
+        smoke.emit({ p: { x, y: show.body.y + 0.4 + Math.random() * 1.2, z }, v: { x: 0, y: 0, z: 0 }, birth: show.now, life: 14, size: 3.4, grow: 0.12, alpha: 0.13, gravity: 0, drag: 0.4 });
+      }
+      scenery(dt, show.now);
+      if (mode === 'play' && replay.record(game.burning || newYear.celebrating) && reminders-- > 0) ui.toast('Pulsa V para ver la repetición de tu show');
     }
     weather.reflect(renderer, scene, camera);
     composer.render(dt);
@@ -356,7 +435,7 @@ function boot() {
 
   if (import.meta.env.DEV) {
     void import('./dev').then((m) => m.installDev({
-      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, place: () => place, quality: () => STEPS[step],
+      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, place: () => place, quality: () => STEPS[step],
       setMode: (m2: typeof mode) => { mode = m2; ui.showMenu(m2 !== 'play', false); },
     }));
   }

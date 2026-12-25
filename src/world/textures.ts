@@ -151,3 +151,56 @@ export function sand() {
   t.repeat.set(1 / 7, 1 / 7);
   return t;
 }
+
+/** Tierra apisonada con piedritas y paja. */
+export function dirt() {
+  const r = seeded(43);
+  const t = canvasTexture(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#c4b8a8';
+    g.fillRect(0, 0, w, h);
+    blotches(g, w, h, r, 40, 'rgba(90,72,54,0.24)', 120);
+    blotches(g, w, h, r, 34, 'rgba(255,244,222,0.2)', 90);
+    for (let i = 0; i < 620; i++) {
+      const s = 1 + r() * 4;
+      g.fillStyle = r() < 0.5 ? 'rgba(70,58,46,.45)' : 'rgba(238,228,210,.5)';
+      g.beginPath();
+      g.ellipse(r() * w, r() * h, s, s * 0.7, r() * 7, 0, 7);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(226,198,128,.5)';
+    for (let i = 0; i < 260; i++) {
+      const x = r() * w, y = r() * h, a = r() * 7;
+      g.lineWidth = 1 + r();
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(a) * 16, y + Math.sin(a) * 16);
+      g.stroke();
+    }
+    grain(g, w, h, r, 48);
+  });
+  t.repeat.set(1 / 6, 1 / 6);
+  return t;
+}
+
+/** Pasto de cancha, cortado en franjas claras y oscuras. */
+export function turf() {
+  const r = seeded(47);
+  const t = canvasTexture(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#5f9a4c';
+    g.fillRect(0, 0, w / 2, h);
+    g.fillStyle = '#4c843f';
+    g.fillRect(w / 2, 0, w / 2, h);
+    blotches(g, w, h, r, 30, 'rgba(30,60,20,0.16)', 110);
+    for (let i = 0; i < 9000; i++) {
+      const x = r() * w, y = r() * h;
+      g.strokeStyle = r() < 0.5 ? 'rgba(20,50,16,.35)' : 'rgba(150,200,110,.3)';
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (r() - 0.5) * 5, y - 3 - r() * 6);
+      g.stroke();
+    }
+    grain(g, w, h, r, 30);
+  });
+  t.repeat.set(1 / 11, 1 / 11);
+  return t;
+}

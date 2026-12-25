@@ -5,7 +5,7 @@ Simulador de pirotecnia en primera persona, en el navegador. TypeScript estricto
 - Juego publicado: https://luisibrosgd.github.io/noche-de-luces/
 - Qué es y qué reglas sigue: [docs/diseno.md](docs/diseno.md)
 - Cómo funciona por dentro: [docs/arquitectura.md](docs/arquitectura.md)
-- Cómo agregar un artículo, lugar, vecino, reto, clima o sonido: [docs/ampliar.md](docs/ampliar.md)
+- Cómo agregar un artículo, lugar, vecino, reto, clima, hora, cámara o sonido: [docs/ampliar.md](docs/ampliar.md)
 
 ## Comandos
 
@@ -41,6 +41,8 @@ Antes de dar algo por terminado: `npm test`, `npm run build` y verlo en el naveg
 - **El tiempo del juego es `show.now`**, no el reloj: se detiene en pausa. Lo que ocurre después va en `show.timeline.at(...)`, nunca en `setTimeout`.
 - **`show.eye` no es el jugador**: con el dron en el aire es la cámara. Para saber dónde está parado se usa `show.body`.
 - **Lo que un artículo saque de su grupo** va en `it.extras`, y lo que suene en bucle se apaga en `it.stopEffect`; si no, se queda al limpiar con R.
+- **La repetición mueve los objetos originales** y los regresa con `stash`. Lo que cambie la escena fuera de `game.world`, `crowd.group`, chispas, humo, luces y audio no se graba. Las ayudas que solo ve el jugador van en `game.tools`.
+- **La niebla nunca se quita**, solo baja a densidad cero; los materiales aditivos llevan `fog: false`.
 - El sonido de fondo del lugar se pide en `beds`; el del clima, en `weather.ts`. No se mezclan.
 
 ## Publicar

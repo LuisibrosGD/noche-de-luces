@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { Vec } from '../core/ballistics';
+import type { Track } from '../core/tape';
 import type { RGB } from './sparks';
 import type { Smoke } from './smoke';
 
 export const LIGHT_COUNT = 6;
 
+export interface LightEvent { burst: boolean; p: Vec; c: RGB; power: number; fade: number }
 interface Glow { x: number; y: number; z: number; c: RGB; power: number }
 interface Flash extends Glow { born: number; fade: number }
 
@@ -21,6 +23,9 @@ export class Lights {
   /** Cuánta luz llega al jugador ahora, del cielo y del suelo; la cámara cierra el iris según esto. */
   glare = 0;
   readonly skyDir = new THREE.Vector3(0, 1, 0);
+
+  /** Dónde se anota lo que alumbra, cuando se está grabando: siete números por luz en cada cuadro, y los destellos. */
+  tape: { glows: Track<Float32Array>; events: Track<LightEvent> } | null = null;
 
   private points: THREE.PointLight[] = [];
   private frame: Glow[] = [];
@@ -50,11 +55,13 @@ export class Lights {
 
   /** Destello a ras de suelo que se apaga solo. */
   flash(p: Vec, c: RGB, power: number, fade: number, now: number) {
+    this.tape?.events.push(now, { burst: false, p: { x: p.x, y: p.y, z: p.z }, c, power, fade });
     this.flashes.push({ x: p.x, y: p.y, z: p.z, c, power, born: now, fade });
   }
 
   /** Estallido en el cielo: ilumina toda la calle y proyecta sombras. */
   burst(p: Vec, c: RGB, power: number, fade: number, now: number) {
+    this.tape?.events.push(now, { burst: true, p: { x: p.x, y: p.y, z: p.z }, c, power, fade });
     const f: Flash = { x: p.x, y: p.y, z: p.z, c, power, born: now, fade };
     this.bursts.push(f);
     if (!this.main || this.level(this.main, now) < power * 0.6) {
@@ -71,6 +78,7 @@ export class Lights {
   }
 
   update(now: number, eye: THREE.Vector3) {
+    this.tape?.glows.push(now, Float32Array.from(this.frame.flatMap((g) => [g.x, g.y, g.z, ...g.c, g.power])));
     this.flashes = this.flashes.filter((f) => now - f.born < f.fade);
     const all = [...this.frame, ...this.flashes.map((f) => ({ ...f, power: this.level(f, now) }))];
     this.frame.length = 0;
@@ -113,8 +121,17 @@ export class Lights {
     u.uSkyColor.value.setRGB(sum[0], sum[1], sum[2]);
   }
 
-  clear() {
+  /** Apaga todo para la repetición y devuelve con qué dejarlo como estaba. */
+  stash() {
+    const { flashes, bursts, main } = this, at = this.sky.position.clone();
     this.flashes = [];
     this.bursts = [];
+    this.main = null;
+    return () => {
+      Object.assign(this, { flashes, bursts, main });
+      this.sky.position.copy(at);
+      this.skyDir.copy(at).normalize();
+      this.onShadowChange();
+    };
   }
 }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
+import type { ItemType } from '../core/catalog';
 import { seeded } from '../core/random';
 import { createPerson } from '../world/people';
 import { canvasTexture } from '../world/textures';
 
-export const TYPES = ['petardo', 'bengala', 'volcan', 'cohete', 'candela', 'torta', 'buscapies', 'trompo', 'paloma', 'cascada', 'castillo', 'bote', 'cantoya', 'pinata', 'torito', 'barril', 'bomba'] as const;
-export type ItemType = (typeof TYPES)[number];
+export type { ItemType };
 
 export interface Spec {
   name: string;
@@ -17,16 +17,25 @@ export interface Spec {
   room: number;
   /** A qué distancia prefieren estar los vecinos cuando arde. */
   scare: number;
+  /** Se prende con un botón: no tiene mecha que chisporrotee. */
+  electric?: boolean;
 }
 
 /** Artículos con dos postes que estorban el paso, y a qué distancia del centro están. */
 export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata: 1.35 };
 
 /** Artículos grandes que no se atraviesan caminando, y su medio ancho. */
-export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, barril: 0.36, bomba: 0.16 };
+export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, barril: 0.36, bomba: 0.16, drones: 0.3 };
 
 /** Lo que se puede encender en la mano y aventar. */
-export const THROWABLE: readonly ItemType[] = ['petardo', 'buscapies', 'paloma'];
+export const THROWABLE: readonly ItemType[] = ['petardo', 'paloma', 'buscapies'];
+
+/** Largo del tapete de cuetes, que se tiende desde la mecha hacia el frente. */
+export const MAT_LENGTH = 7;
+/** Puntos del suelo que ocupa cada artículo, en metros hacia su frente; casi todos, uno solo. */
+export const FOOTPRINT: Partial<Record<ItemType, number[]>> = { tapete: Array.from({ length: 8 }, (_, i) => (i / 7) * MAT_LENGTH) };
+
+export const isRocket = (t: ItemType): t is 'cohete' | 'paracaidas' => t === 'cohete' || t === 'paracaidas';
 
 export const SPECS: Record<ItemType, Spec> = {
   petardo: { name: 'Petardo', fuse: 3.2, fuseFrom: [0, 0.17, 0], fuseTo: [0.07, 0.23, 0.03], room: 0.12, scare: 4 },
@@ -46,6 +55,11 @@ export const SPECS: Record<ItemType, Spec> = {
   torito: { name: 'Torito', fuse: 3, fuseFrom: [0, 1.45, -0.98], fuseTo: [0.05, 1.12, -1.05], room: 0.6, scare: 3.6 },
   barril: { name: 'Barril de cien cohetes', fuse: 5, fuseFrom: [0.33, 0.6, 0], fuseTo: [0.52, 0.5, 0.08], room: 0.45, scare: 6 },
   bomba: { name: 'Bomba de feria', fuse: 4.2, fuseFrom: [0.03, 0.84, 0], fuseTo: [0.24, 0.66, 0.05], room: 0.3, scare: 5 },
+  paracaidas: { name: 'Cohete con paracaídas', fuse: 3.4, fuseFrom: [0.03, 0.55, 0], fuseTo: [0.15, 0.44, 0.04], room: 0.12, scare: 3 },
+  silbador: { name: 'Cometas silbadores', fuse: 3.4, fuseFrom: [0.33, 0.12, 0.05], fuseTo: [0.5, 0.09, 0.14], room: 0.4, scare: 3.6 },
+  tapete: { name: 'Tapete de cuetes', fuse: 3.4, fuseFrom: [0, 0.04, 0.02], fuseTo: [0.03, 0.06, 0.32], room: 0.3, scare: 5 },
+  humo: { name: 'Humo de colores', fuse: 2.4, fuseFrom: [0, 0.2, 0], fuseTo: [0.08, 0.27, 0.03], room: 0.12, scare: 1.4 },
+  drones: { name: 'Show de drones', fuse: 1, fuseFrom: [0, 0.3, 0.8], fuseTo: [0, 0.34, 0.82], room: 0.95, scare: 1.6, electric: true },
 };
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -130,6 +144,9 @@ function materials() {
     cone: mat({ map: label(1024, 256, ['#3b1a78', '#e2451d'], 'VOLCÁN', '#ffe25a', stars('rgba(255,226,90,.7)', 30)) }),
     rocket: mat({ map: label(512, 256, ['#154aa8', '#0b2a6b'], 'COHETE', '#ffffff', stars('rgba(255,90,80,.95)', 18)) }),
     nose: mat({ color: 0xd1281f, roughness: 0.4 }),
+    chute: mat({ map: label(512, 256, ['#f4ead2', '#d9c8a0'], 'PARACAÍDAS', '#1f8f8a', stars('rgba(224,70,110,.85)', 16)) }),
+    chuteNose: mat({ color: 0x1f8f8a, roughness: 0.4 }),
+    whistler: mat({ map: label(512, 256, ['#0f7f8c', '#0a3f5e'], 'SILBADOR', '#ffe25a', stars('rgba(255,120,190,.8)', 14)) }),
     stick: mat({ color: 0xb58d57 }),
     bottle: mat({ color: 0x2c6b3c, roughness: 0.08, transparent: true, opacity: 0.55 }),
     candle: mat({ map: label(512, 512, ['#f0b323', '#d8421f'], 'CANDELA', '#fff3cf', (g, w, h) => {
@@ -199,14 +216,14 @@ function materials() {
 }
 const M = () => (shared ??= materials());
 
-export function rocketBody(): THREE.Group {
+export function rocketBody(type: 'cohete' | 'paracaidas' = 'cohete'): THREE.Group {
   const m = M();
   const g = new THREE.Group();
   g.name = 'cohete';
   g.add(
     mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.95, 6), m.stick, 0, 0.5, -0.045),
-    mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.27, 18).rotateY(-Math.PI / 2), [m.rocket, m.clay, m.clay], 0, 0.68),
-    mesh(new THREE.ConeGeometry(0.047, 0.11, 18), m.nose, 0, 0.87),
+    mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.27, 18).rotateY(-Math.PI / 2), [type === 'cohete' ? m.rocket : m.chute, m.clay, m.clay], 0, 0.68),
+    mesh(new THREE.ConeGeometry(0.047, 0.11, 18), type === 'cohete' ? m.nose : m.chuteNose, 0, 0.87),
   );
   return g;
 }
@@ -267,6 +284,83 @@ function mortar(g: THREE.Group, m: ReturnType<typeof materials>) {
     g.add(brace);
   }
   for (const y of [0.3, 0.68]) g.add(mesh(new THREE.TorusGeometry(0.114, 0.007, 6, 28).rotateX(Math.PI / 2), m.stick, 0, y));
+}
+
+/** Distancia de cada tubo de los silbadores al centro. */
+export const WHISTLER_X = [0.07, 0.16, 0.25];
+
+/** Seis tubos sobre una tabla, tres de cada lado, que apuntan hacia el otro. */
+function whistlers(g: THREE.Group, m: ReturnType<typeof materials>) {
+  g.add(mesh(new THREE.BoxGeometry(0.7, 0.045, 0.2), m.bamboo, 0, 0.022), mesh(new THREE.BoxGeometry(0.66, 0.03, 0.07), m.knot, 0, 0.17));
+  for (const s of [-1, 1]) {
+    for (const x of WHISTLER_X) {
+      const tube = mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.42, 16).rotateY(-Math.PI / 2), [m.whistler, m.tube, m.paper], s * x, 0.25);
+      tube.rotation.z = s * 0.13;
+      g.add(tube);
+    }
+    g.add(mesh(new THREE.BoxGeometry(0.035, 0.17, 0.07), m.knot, s * 0.32, 0.1));
+  }
+}
+
+/** Petardos trenzados en dos hileras y, escondidos, los papelitos que van dejando. */
+function firecrackerMat(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const rows = 100, at = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const strip = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.019, 0.019, 0.115, 9).rotateZ(Math.PI / 2), mat({ color: 0xffffff }), rows * 2);
+  strip.name = 'tira';
+  const tones = [0xc8201a, 0xa81414, 0xd6322a, 0xc8201a, 0xe0b040].map((c) => new THREE.Color(c));
+  for (let i = 0; i < rows * 2; i++) {
+    // El primero de la lista es el más lejano: al tronar se acorta desde la mecha.
+    const z = -MAT_LENGTH * (1 - Math.floor(i / 2) / rows), s = i % 2 ? 1 : -1;
+    q.setFromEuler(e.set(0, s * 0.42, s * -0.12));
+    strip.setMatrixAt(i, at.compose(new THREE.Vector3(s * 0.052, 0.022 + (i % 4 > 1 ? 0.008 : 0), z), q, one));
+    strip.setColorAt(i, tones[i % tones.length]);
+  }
+  const paper = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.036, 0.024).rotateX(-Math.PI / 2), mat({ side: THREE.DoubleSide, roughness: 1 }), 900);
+  paper.name = 'papelitos';
+  const bits = [0xc3241b, 0xa81a16, 0xd8c39a, 0xc3241b].map((c) => new THREE.Color(c));
+  for (let i = 0; i < 900; i++) {
+    const a = Math.random() * 7, d = Math.random() ** 1.7 * 1.1;
+    q.setFromEuler(e.set(Math.random() - 0.5, Math.random() * 7, Math.random() - 0.5));
+    paper.setMatrixAt(i, at.compose(new THREE.Vector3(Math.cos(a) * d, 0.01, -MAT_LENGTH * (i / 900) + Math.sin(a) * d * 0.5), q, one));
+    paper.setColorAt(i, bits[i % 4]);
+  }
+  paper.userData.total = 900;
+  paper.count = 0;
+  strip.castShadow = paper.receiveShadow = true;
+  strip.frustumCulled = paper.frustumCulled = false;
+  g.add(strip, paper, mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.06, 6).rotateX(Math.PI / 2), m.stick, 0, 0.04, -0.01));
+}
+
+export const SMOKES: [number, number, number][] = [[1, 0.1, 0.08], [0.1, 0.85, 0.25], [0.12, 0.35, 1], [1, 0.72, 0.08], [0.6, 0.16, 1], [1, 0.22, 0.6], [1, 0.4, 0.06]];
+/** Pinta la franja del bote del color de humo que le toca. */
+export function paintCan(g: THREE.Group, id: number) {
+  const band = g.getObjectByName('franja') as THREE.Mesh;
+  const [r, gr, b] = SMOKES[id % SMOKES.length];
+  band.material = mat({ color: new THREE.Color(r, gr, b).lerp(new THREE.Color(1, 1, 1), 0.06), roughness: 0.5 });
+}
+
+/** Plataforma con los cien drones formados y su control. */
+function hangar(g: THREE.Group, m: ReturnType<typeof materials>) {
+  g.add(mesh(new THREE.BoxGeometry(1.36, 0.03, 1.36), m.tube, 0, 0.015));
+  for (const s of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(1.36, 0.012, 0.03), m.foil, 0, 0.034, s * 0.65), mesh(new THREE.BoxGeometry(0.03, 0.012, 1.36), m.foil, s * 0.65, 0.034));
+  }
+  const swarm = new THREE.Group();
+  swarm.name = 'enjambre';
+  const at = new THREE.Matrix4();
+  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(0.066, 0.016, 0.066).rotateY(Math.PI / 4), m.iron, 100);
+  const light = new THREE.InstancedMesh(new THREE.SphereGeometry(0.011, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.1, 1.5) }), 100);
+  for (let i = 0; i < 100; i++) {
+    const x = ((i % 10) - 4.5) * 0.12, z = (Math.floor(i / 10) - 4.5) * 0.12;
+    body.setMatrixAt(i, at.makeTranslation(x, 0.045, z));
+    light.setMatrixAt(i, at.makeTranslation(x, 0.06, z));
+  }
+  swarm.add(body, light);
+  g.add(swarm);
+  const desk = mesh(new THREE.BoxGeometry(0.42, 0.26, 0.2), m.iron, 0, 0.13, 0.84);
+  const screen = mesh(new THREE.PlaneGeometry(0.32, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.55, 0.75) }), 0, 0.29, 0.82);
+  screen.rotation.x = -1.15;
+  g.add(desk, screen, mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 14), m.nose, 0, 0.27, 0.92));
 }
 
 export const CASCADE_TUBES = 17;
@@ -414,6 +508,23 @@ export function buildModel(type: ItemType): THREE.Group {
       g.add(mesh(new THREE.CylinderGeometry(0.028, 0.125, 0.29, 24).rotateY(-Math.PI / 2), [m.cone, m.clay, m.paper], 0, 0.155));
       g.add(mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.014, 24), m.paper, 0, 0.007));
       break;
+    case 'silbador':
+      whistlers(g, m);
+      break;
+    case 'tapete':
+      firecrackerMat(g, m);
+      break;
+    case 'humo': {
+      g.add(mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.19, 20), m.tin, 0, 0.095), mesh(new THREE.CylinderGeometry(0.03, 0.043, 0.018, 20), m.iron, 0, 0.198));
+      const band = mesh(new THREE.CylinderGeometry(0.0445, 0.0445, 0.11, 20, 1, true), m.tin, 0, 0.095);
+      band.name = 'franja';
+      g.add(band);
+      break;
+    }
+    case 'drones':
+      hangar(g, m);
+      break;
+    case 'paracaidas':
     case 'cohete': {
       const pts = [[0.001, 0], [0.042, 0], [0.045, 0.02], [0.045, 0.16], [0.018, 0.22], [0.016, 0.29], [0.02, 0.3]];
       g.add(mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 20), m.bottle));

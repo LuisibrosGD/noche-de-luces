@@ -35,7 +35,7 @@ export function bang(it: Item, power: number) {
   const q = Math.sqrt(power);
   const p = it.world(0, 0, 0);
   p.y += 0.12;
-  if (it.type === 'paloma' && it.body && p.y > show.place.height(p.x, p.z) + 1.2) show.record('aire', 1, it);
+  if (it.type === 'paloma' && it.body && !it.dropped && p.y > show.place.height(p.x, p.z) + 1.2) show.record('aire', 1, it);
   thunder(show, p, power);
   it.group.clear();
   it.group.rotation.set(0, Math.random() * 7, 0);
@@ -88,6 +88,12 @@ export function volcan(it: Item) {
 }
 
 export function cohete(it: Item) {
+  const kind = randomKind();
+  launch(it, (p) => { it.show.burst(p, kind); it.spend(); }, (p) => { it.show.burst(p, kind, 0.35); it.spend(); });
+}
+
+/** Vuelo de un cohete con su vara: al llegar arriba llama a `open` y, si se estrella antes, a `crashed`. */
+export function launch(it: Item, open: (p: Vec) => void, crashed: (p: Vec) => void) {
   const { show } = it;
   const rocket = it.group.getObjectByName('cohete')!;
   const base = it.world(0, 0, 0);
@@ -99,7 +105,6 @@ export function cohete(it: Item) {
   const whistle = show.audio.loop('whistle', base, 0.5, 2 / T, 40);
   const tail = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
-  const kind = randomKind();
   show.puffs(it.world(0, 0.4, 0), 8, { spread: 0.15, speed: 0.9, size: 0.2, grow: 0.4, alpha: 0.26, life: 3 });
   it.stopEffect = () => { whistle.stop(); rocket.removeFromParent(); };
   let debt = 0;
@@ -119,16 +124,16 @@ export function cohete(it: Item) {
     const crash = t > 0.05 ? show.world.hit(prev, tail, true) : null;
     if (crash) {
       // Da contra una casa, un árbol o un cable: estalla ahí mismo.
-      show.burst(prev.clone().lerp(tail, crash.f).addScaledVector(new THREE.Vector3(crash.n.x, crash.n.y, crash.n.z), 0.4), kind, 0.35);
       show.record('choque', 1, it);
-      it.spend();
-      return;
+      it.stopEffect?.();
+      it.stopEffect = null;
+      return crashed(prev.clone().lerp(tail, crash.f).addScaledVector(new THREE.Vector3(crash.n.x, crash.n.y, crash.n.z), 0.4));
     }
     prev = tail.clone();
     if (t >= T) {
-      show.burst(tail, kind);
-      it.spend();
-      return;
+      it.stopEffect?.();
+      it.stopEffect = null;
+      return open(tail);
     }
     const speed = 7 + 39 * t;
     debt += 460 * dt;

@@ -1,6 +1,6 @@
 # Noche de Luces
 
-Simulador de pirotecnia en 3D: sales de noche a la calle, la plaza, la playa o la azotea y enciendes todo lo que quieras sin gastar en la real.
+Simulador de pirotecnia en 3D: sales a la calle, la plaza, la playa, la azotea, un rancho o un estadio lleno y enciendes todo lo que quieras sin gastar en la real.
 
 **[Jugar en el navegador](https://luisibrosgd.github.io/noche-de-luces/)** (en computadora, con teclado y mouse)
 
@@ -12,22 +12,28 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 |---|---|
 | W A S D, Shift | Caminar, correr |
 | Espacio | Saltar |
-| Rueda, o 1 a 0, C, V, B, N, M, G, H | Elegir pirotecnia |
+| Tab, 1 a 6 o rueda | Cambiar de categoría, elegir pirotecnia |
 | Clic | Colocar en el suelo |
 | E (mantener) | Encender la mecha; frente a un vecino, saludarlo |
 | F (mantener y soltar) | Encender en la mano y aventar |
 | Clic derecho | Unir mechas para armar un show |
 | X, R | Quitar uno, limpiar todo |
-| P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera |
+| P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas petardos, palomas y buscapiés |
+| V | Ver la repetición de tu show; clic cambia de cámara |
 | T | Ver los retos |
 
 ## Pirotecnia
 
-Petardo, bengala, volcán, cohete, candela romana, torta, buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes, torito, barril de cien cohetes y bomba de feria.
+- **Suelo:** volcán, trompo, cascada, tapete de cuetes, humo de colores y bote volador.
+- **Aire:** cohete, cohete con paracaídas, cometas silbadores, candela romana, torta y globo de Cantoya.
+- **Mano:** petardo, bengala, paloma y buscapiés.
+- **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones.
 
 ## Además
 
-- Clima despejado, con viento o con llovizna.
+- Atardecer, noche o madrugada con neblina.
+- Clima despejado, con viento, con llovizna o con nieve que cuaja en techos y calles y guarda las huellas.
+- Repetición de tu show desde cinco cámaras.
 - Vecinos con nombre y carácter: Doña Chelo regaña, el Tío Beto presume, Toñito te sigue a todos lados.
 - Un dron para volar entre los estallidos y ver tu show y el pueblo desde arriba.
 - Cuenta regresiva de Año Nuevo con el reloj real, o adelantada desde el menú.

@@ -3,11 +3,14 @@ import { Flight } from './core/flight';
 import { seeded } from './core/random';
 import type { Show } from './items/show';
 import type { Player } from './player';
-import { createPerson } from './world/people';
+import { createPerson, type Look } from './world/people';
 
 /** Hasta dónde se aleja del jugador y qué tan alto sube, en metros. */
 const REACH = 95;
 const CEILING = 150;
+
+/** Cómo se ve el jugador desde fuera. */
+export const PILOT: Look = { skin: '#a8714c', hair: '#15100e', top: '#26364a', low: '#34446a', skirt: false, style: 'corto', hat: 'gorra' };
 
 /** Dron con cámara: se vuela con las mismas teclas de caminar mientras el jugador se queda parado abajo. */
 export class Drone {
@@ -17,7 +20,7 @@ export class Drone {
   private flight = new Flight();
   private roll = 0;
   /** El jugador visto desde arriba, con el control en las manos. */
-  private pilot = createPerson(seeded(9), false, 1, { skin: '#a8714c', hair: '#15100e', top: '#26364a', low: '#34446a', skirt: false, style: 'corto', hat: 'gorra' });
+  private pilot = createPerson(seeded(9), false, 1, PILOT);
 
   constructor(private camera: THREE.PerspectiveCamera, private player: Player, private show: Show, scene: THREE.Scene) {
     const remote = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.11), new THREE.MeshStandardMaterial({ color: 0x1a1c22 }));
@@ -33,6 +36,8 @@ export class Drone {
 
   /** Metros sobre donde está parado el jugador. */
   get height() { return Math.max(0, this.flight.p.y - this.show.body.y); }
+
+  get velocity() { return this.flight.v; }
 
   takeOff() {
     if (this.flying) return;

@@ -3,10 +3,11 @@ import type { Vec } from '../core/ballistics';
 import type { Obstacles } from '../core/obstacles';
 import type { SoundName } from '../engine/audio';
 import type { Show } from '../items/show';
+import type { AnimalKind } from './animals';
 import type { Town } from './town';
 
 export interface Box { x0: number; x1: number; z0: number; z1: number }
-export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea';
+export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea' | 'rancho' | 'estadio';
 /** Luces fijas que tiene cada lugar. Si cambiara el número, Three.js recompilaría todos los materiales. */
 export const PLACE_LIGHTS = 5;
 
@@ -14,6 +15,8 @@ export const PLACE_LIGHTS = 5;
 export interface Place {
   id: PlaceId;
   group: THREE.Group;
+  /** Luz general, que cambia de color con la hora del día. */
+  daylight: { fill: THREE.HemisphereLight; sun: THREE.DirectionalLight };
   /** El pueblo de alrededor, que solo se enciende al volar el dron. */
   town?: Town;
   /** Por dónde no pasan las personas. */
@@ -29,6 +32,10 @@ export interface Place {
   /** Vecinos: x, z y si es niño. */
   homes: [number, number, boolean][];
   dogs: [number, number][];
+  /** Valores propios que la repetición debe anotar, como los ánimos de la tribuna. */
+  moods?: { value: number }[];
+  /** Animales sueltos: cuál, dónde empieza y el corral del que no sale. */
+  herd?: { kind: AnimalKind; x: number; z: number; pen: Box }[];
   /** Lugares despejados donde los vecinos ponen su pirotecnia. */
   spots: [number, number][];
   /** Altura mínima a la que se dibujan las chispas. */

@@ -5,7 +5,8 @@ import type { LoopHandle } from '../engine/audio';
 import { castillo } from './castle';
 import { bang, candela, cohete, torta, volcan } from './effects';
 import { buscapies, cascada, trompo } from './ground';
-import { buildModel, rocketBody, SPECS, type ItemType } from './models';
+import { buildModel, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
+import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
 import { barril, bomba, loadShell } from './big';
@@ -22,6 +23,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   paloma: (it) => bang(it, 2.6),
   bengala: (it) => it.spend(),
   volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito, barril, bomba,
+  paracaidas, silbador, tapete, humo, drones,
 };
 
 /** Chisporroteo de una mecha encendida en `p`. */
@@ -58,6 +60,12 @@ export class Item {
   gone = false;
   /** Piezas sueltas en la calle (bote, dulces) que se retiran junto con el artículo. */
   extras: THREE.Object3D[] = [];
+  /** Dónde arde ahora, si no es donde está colocado: la gente se aparta de aquí. */
+  focus: Vec | null = null;
+  /** Lo que tiene en el cielo ahora, para que la repetición lo encuadre. */
+  sky: Vec | null = null;
+  /** Lo soltó el dron, así que no cuenta como aventado. */
+  dropped = false;
   /** Pieza que salió volando y aún puede recibir otro golpe. */
   loose: THREE.Object3D | null = null;
   /** Lo que el efecto hace en cada cuadro y lo que hay que apagar si se interrumpe. */
@@ -76,12 +84,14 @@ export class Item {
     this.group.position.set(position.x, position.y, position.z);
     this.group.rotation.y = yaw;
     this.group.add(buildModel(type));
-    if (type === 'cohete') this.group.add(rocketBody());
+    if (isRocket(type)) this.group.add(rocketBody(type));
+    if (type === 'humo') paintCan(this.group, id);
     const a = new THREE.Vector3(...spec.fuseFrom);
     const b = new THREE.Vector3(...spec.fuseTo);
     const bow = Math.abs(a.y - b.y) > 1 ? 0 : 0.03;
     this.curve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3((a.x + b.x) / 2, bow ? Math.max(a.y, b.y) + bow : (a.y + b.y) / 2, (a.z + b.z) / 2), b);
     this.fuse = new THREE.Mesh(new THREE.TubeGeometry(this.curve, FUSE_STEPS, 0.0045, 6), fuseMaterial);
+    this.fuse.visible = !spec.electric;
     this.group.add(this.fuse);
     this.group.updateMatrixWorld(true);
     if (type === 'bomba') loadShell(this);
@@ -102,7 +112,8 @@ export class Item {
     if (this.state !== 'idle') return false;
     this.state = 'fuse';
     this.since = this.show.now;
-    this.hiss = this.show.audio.loop('hiss', this.tip(), 0.5, 1.15);
+    if (this.spec.electric) this.show.audio.play('click', this.tip(), { gain: 0.7, rate: 1.6 });
+    else this.hiss = this.show.audio.loop('hiss', this.tip(), 0.5, 1.15);
     return true;
   }
 
@@ -131,7 +142,7 @@ export class Item {
       }
       const left = 1 - t / this.spec.fuse;
       if (left <= 0) this.start();
-      else {
+      else if (!this.spec.electric) {
         this.fuse.geometry.setDrawRange(0, Math.ceil(left * FUSE_STEPS) * 36);
         const p = this.group.localToWorld(this.curve.getPoint(left));
         this.hiss?.move(p);
@@ -197,7 +208,7 @@ export class Item {
   reload() {
     this.effect = null;
     this.state = 'idle';
-    this.fuse.visible = true;
+    this.fuse.visible = !this.spec.electric;
     this.fuse.geometry.setDrawRange(0, Infinity);
     loadShell(this);
   }
@@ -206,6 +217,7 @@ export class Item {
     this.stopEffect?.();
     this.stopEffect = null;
     this.effect = null;
+    this.focus = this.sky = null;
     this.body = null;
     this.state = 'spent';
     this.since = this.show.now;

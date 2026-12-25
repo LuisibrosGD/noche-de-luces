@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import type { Track } from '../core/tape';
 
 export const STRIDE = 28;
+
+/** Lo que se escribió en un cuadro: desde qué hueco del anillo y con qué datos. */
+export interface Chunk { start: number; data: Float32Array }
 
 /**
  * Anillo de partículas en la GPU. Cada una se escribe una sola vez, al nacer;
@@ -13,6 +17,8 @@ export class ParticleBuffer {
   private head = 0;
   private from = 0;
   private written = 0;
+  /** Dónde se anota lo escrito, cuando se está grabando. */
+  tape: Track<Chunk> | null = null;
 
   constructor(readonly capacity: number) {
     this.data = new Float32Array(capacity * STRIDE);
@@ -38,17 +44,43 @@ export class ParticleBuffer {
     return [this.data, o];
   }
 
-  /** Sube a la GPU solo lo escrito desde el cuadro anterior. */
-  flush() {
-    if (!this.written) return;
-    if (this.written >= this.capacity) {
-      this.buffer.addUpdateRange(0, this.data.length);
-    } else {
-      const first = Math.min(this.written, this.capacity - this.from);
-      this.buffer.addUpdateRange(this.from * STRIDE, first * STRIDE);
-      if (first < this.written) this.buffer.addUpdateRange(0, (this.written - first) * STRIDE);
-    }
+  private upload(start: number, count: number) {
+    const first = Math.min(count, this.capacity - start);
+    this.buffer.addUpdateRange(start * STRIDE, first * STRIDE);
+    if (first < count) this.buffer.addUpdateRange(0, (count - first) * STRIDE);
     this.buffer.needsUpdate = true;
+  }
+
+  /** Vacía el anillo para usarlo en otra cosa y devuelve con qué dejarlo como estaba. */
+  stash() {
+    const kept = this.data.slice();
+    for (let i = 0; i < this.capacity; i++) this.data[i * STRIDE + 3] = -1e6;
+    this.upload(0, this.capacity);
+    return () => {
+      this.data.set(kept);
+      this.upload(0, this.capacity);
+    };
+  }
+
+  /** Vuelve a escribir algo grabado, en los mismos huecos. */
+  load({ start, data }: Chunk) {
+    const first = Math.min(data.length, this.data.length - start * STRIDE);
+    this.data.set(data.subarray(0, first), start * STRIDE);
+    this.data.set(data.subarray(first), 0);
+    this.upload(start, data.length / STRIDE);
+  }
+
+  /** Sube a la GPU solo lo escrito desde el cuadro anterior. */
+  flush(now: number) {
+    if (!this.written) return;
+    const count = Math.min(this.written, this.capacity), start = count < this.capacity ? this.from : this.head;
+    if (this.tape) {
+      const data = new Float32Array(count * STRIDE), first = Math.min(count, this.capacity - start) * STRIDE;
+      data.set(this.data.subarray(start * STRIDE, start * STRIDE + first));
+      data.set(this.data.subarray(0, count * STRIDE - first), first);
+      this.tape.push(now, { start, data });
+    }
+    this.upload(start, count);
     this.from = this.head;
     this.written = 0;
   }

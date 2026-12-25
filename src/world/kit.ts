@@ -5,6 +5,7 @@ import type { RGB } from '../engine/sparks';
 import { Batch } from './batch';
 import { FAIRY, FairyLights } from './fairyLights';
 import { PLACE_LIGHTS, type Box, type Place } from './place';
+import { snowCover } from './snow';
 import { concrete, pool, stucco } from './textures';
 
 export const T = (x: number, y: number, z: number, ry = 0) =>
@@ -325,7 +326,7 @@ export class Kit {
     this.group.add(spot);
     if (halo > 0) {
       const h = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.poolMap, color, blending: THREE.AdditiveBlending, opacity: 0.3, depthWrite: false, transparent: true,
+        map: this.poolMap, color, blending: THREE.AdditiveBlending, fog: false, opacity: 0.3, depthWrite: false, transparent: true,
       }));
       h.scale.setScalar(halo);
       h.position.set(x, y + 0.2, z);
@@ -416,7 +417,7 @@ export class Kit {
   }
 
   /** Une las piezas, agrega la luz de la noche y entrega el lugar listo para usarse. */
-  finish(place: Omit<Place, 'group' | 'solids' | 'obstacles' | 'update'> & { update?: Place['update'] }): Place {
+  finish(place: Omit<Place, 'group' | 'solids' | 'obstacles' | 'update' | 'daylight'> & { update?: Place['update'] }): Place {
     const { b, group, fairy, poolMap } = this;
     let lamps = 0;
     group.traverse((o) => { if (o instanceof THREE.PointLight) lamps++; });
@@ -441,24 +442,22 @@ export class Kit {
       const corner = [[0, 1], [0, 0], [1, 1], [0, 0], [1, 0], [1, 1]];
       for (let i = 0; i < t.count; i++) t.setXY(i, corner[i % 6][0], corner[i % 6][1]);
       m.material = new THREE.MeshBasicMaterial({
-        map: poolMap, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        map: poolMap, vertexColors: true, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         polygonOffset: true, polygonOffsetFactor: -2,
       });
       m.castShadow = m.receiveShadow = false;
     }
     group.add(fairy.build());
 
-    // Luz general de la noche
-    group.add(new THREE.HemisphereLight(0x7485c0, 0x4a3a34, 0.95));
-    const moon = new THREE.DirectionalLight(0x9db2ea, 0.75);
-    moon.position.set(55, 62, 42);
-    group.add(moon);
-
+    // Su color y fuerza los pone la hora del día (hour.ts)
+    const daylight = { fill: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight() };
+    group.add(daylight.fill, daylight.sun);
 
     this.buildHang();
     if (place.town) group.add(place.town.group);
+    snowCover(group);
     return {
-      ...place, group, solids: this.solids, obstacles: this.obstacles,
+      ...place, group, daylight, solids: this.solids, obstacles: this.obstacles,
       update(time, scale) {
         fairy.uniforms.uTime.value = time;
         fairy.uniforms.uScale.value = scale;

@@ -4,11 +4,11 @@ Casi todo está en tablas con tipos: si falta un dato, `npm run check` dice cuá
 
 ## Un artículo
 
-1. **`src/items/models.ts`**
-   - Agrega su nombre a `TYPES`. El orden es el de la barra.
+1. **`src/core/catalog.ts`**: agrega su nombre a una categoría de `GROUPS`. El orden es el de la barra y caben 9 por categoría.
+2. **`src/items/models.ts`**
    - Agrega su ficha a `SPECS`: segundos de mecha, de dónde sale, cuánto ocupa y a qué distancia lo prefieren los vecinos.
    - Dibújalo en `buildModel`, en metros, con el suelo en `y = 0`.
-2. **Su efecto**, en `src/items/toys.ts` o en un archivo propio:
+3. **Su efecto**, en `src/items/fiesta.ts` o en un archivo propio:
 
    ```ts
    export function girasol(it: Item) {
@@ -24,19 +24,22 @@ Casi todo está en tablas con tipos: si falta un dato, `npm run check` dice cuá
      };
    }
    ```
-3. **`src/items/item.ts`**: agrégalo a `EFFECTS`.
-4. **`src/ui.ts`**: nombre corto e ícono en `LOOK`, y tecla en `KEYS`.
+4. **`src/items/item.ts`**: agrégalo a `EFFECTS`.
+5. **`src/ui.ts`**: nombre corto e ícono en `LOOK`.
 
 Según el caso:
 
-- Se avienta: `THROWABLE` en `models.ts`.
+- Se avienta, y se suelta desde el dron: `THROWABLE` en `models.ts`.
+- Es largo y no cabe en un círculo: `FOOTPRINT` en `models.ts`, como el tapete.
+- No lleva mecha: `electric` en su ficha, como los drones.
+- Lo que arde se mueve de donde está colocado: `it.focus`. Si está en el cielo sin estallar: `it.sky`, para que la repetición lo encuadre.
 - Tiene postes que estorban: `POST_X` en `models.ts`.
 - Es grande y no se atraviesa caminando: `BULK` en `models.ts`.
 - Se puede volver a usar: `it.reload()` en vez de `it.spend()`, como la bomba en `big.ts`.
 - Lo encienden los vecinos: `THEIRS` en `crowd.ts`; lo del Tío Beto, en `SHOWOFF`.
 - Suelta piezas fuera de su grupo: agrégalas a `it.extras`.
 
-La barra ya tiene 17 artículos y casi no quedan teclas libres (J, K, L y Z). Antes de sumar más hay que agruparla por tipo.
+La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonidos o movimiento de sus piezas.
 
 ## Un lugar
 
@@ -49,8 +52,9 @@ La barra ya tiene 17 artículos y casi no quedan teclas libres (J, K, L y Z). An
    - `spots` son los espacios libres donde encienden los vecinos.
    - `bell` es de donde llegan las campanadas.
    - `town: createTown(semilla, [zona que ocupa el lugar])` pone el pueblo que se ve desde el dron.
+   - `herd` pone animales sueltos: cuál, dónde empieza y el corral del que no sale. Uno nuevo se dibuja en `animals.ts` y se afina en `src/herd.ts`.
+   - `moods` son valores propios que la repetición debe anotar, como los brincos de la tribuna.
 3. **`src/world/places.ts`**: agrégalo a `PLACES`. El menú lo muestra solo.
-4. Si el reto "los cuatro lugares" debe incluirlo, cambia su meta y su texto en `challenges.ts`.
 
 ## Un vecino con carácter
 
@@ -68,6 +72,18 @@ El menú, el aviso y lo guardado funcionan solos. No cambies el `id` de uno ya p
 ## Un clima
 
 En `src/world/weather.ts`: nombre en `WEATHERS`, viento en `BLOW` y su sonido en `sound()`. Si además se ve, sigue el ejemplo de la lluvia.
+
+## Una hora del día
+
+En `src/world/hour.ts`: nombre en `HOURS` y sus colores en `TONES`. El menú la muestra sola.
+
+## Una figura para los drones
+
+En `src/core/formation.ts`: una función que devuelva 100 puntos con color, y su lugar en la lista de `Swarm`.
+
+## Una cámara para la repetición
+
+En `src/core/tape.ts`: nombre en `CAMERAS`, distancia y altura en `RIGS` y turno en `ORDER`.
 
 ## Un sonido
 

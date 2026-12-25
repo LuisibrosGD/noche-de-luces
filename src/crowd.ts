@@ -7,18 +7,19 @@ import { seeded } from './core/random';
 import type { LoopHandle } from './engine/audio';
 import { any, C, mul, rnd } from './items/palette';
 import { randomKind, type Show } from './items/show';
+import { Beast } from './herd';
 import { createDog, createPerson, type DogFigure, type Figure } from './world/people';
-import type { ItemType } from './items/models';
+import type { ItemType } from './core/catalog';
 import { LOOKS } from './world/looks';
 import type { Place, PlaceId } from './world/place';
 
 const GREET = ['¡Feliz Año!', '¡Salud!', '¡Un abrazo!', '¡Año nuevo!'];
 const DRONE = ['¡Un dron, un dron!', '¡Mírenlo, allá va!', '¡Aquí abajo, saluda!'];
 /** Lo que prenden los vecinos; lo repetido sale más. */
-const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba'];
+const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba', 'paracaidas', 'paracaidas', 'silbador', 'humo'];
 const SPARKLER = 24;
 /** Lo que presume el tío: solo cosas grandes. */
-const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'barril', 'torta', 'cohete'];
+const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'barril', 'torta', 'silbador', 'drones'];
 
 /** Algo encendido: dónde está, a qué altura mirarlo y qué tan lejos conviene estar. */
 type Burning = Threat & { y: number };
@@ -361,8 +362,10 @@ class Shout {
 export class Crowd {
   private people: Neighbor[] = [];
   private dogs: Dog[] = [];
-  private built = new Map<PlaceId, { group: THREE.Group; people: Neighbor[]; dogs: Dog[] }>();
-  private group: THREE.Group | null = null;
+  private herd: Beast[] = [];
+  private built = new Map<PlaceId, { group: THREE.Group; people: Neighbor[]; dogs: Dog[]; herd: Beast[] }>();
+  /** Todos los del lugar actual: gente, perros y animales. */
+  group: THREE.Group | null = null;
   private shouts = [new Shout(), new Shout(), new Shout()];
   private nextVoice = 0;
   private nextErrand = 0;
@@ -400,11 +403,12 @@ export class Crowd {
       const who = cast(place.homes, place.spawn);
       const people = place.homes.map(([x, z, kid], i) => new Neighbor(createPerson(r, kid, i, LOOKS[who[i].temper]), x, z, who[i]));
       const dogs = place.dogs.map(([x, z]) => new Dog(createDog(r), x, z));
+      const herd = (place.herd ?? []).map((a) => new Beast(a.kind, a.x, a.z, a.pen, r));
       const group = new THREE.Group();
-      group.add(...people.map((p) => p.fig.root), ...dogs.map((d) => d.fig.root));
-      this.built.set(place.id, (b = { group, people, dogs }));
+      group.add(...people.map((p) => p.fig.root), ...dogs.map((d) => d.fig.root), ...herd.map((a) => a.fig.root));
+      this.built.set(place.id, (b = { group, people, dogs, herd }));
     }
-    ({ group: this.group, people: this.people, dogs: this.dogs } = b);
+    ({ group: this.group, people: this.people, dogs: this.dogs, herd: this.herd } = b);
     this.scene.add(this.group);
     for (const n of this.people) { n.errand = null; n.hug = null; n.sparkler = n.scolding = n.waving = n.filming = 0; }
     for (const s of this.shouts) s.sprite.visible = false;
@@ -412,6 +416,20 @@ export class Crowd {
     this.nextErrand = this.show.now + rnd(12, 22);
     this.nextSparkler = this.show.now + rnd(5, 12);
     this.nextAside = this.show.now + rnd(6, 10);
+  }
+
+  /** Quiénes caminan por ahí, para que dejen huella en la nieve. */
+  *walkers(): Iterable<[object, { x: number; z: number; size: number }]> {
+    for (const n of this.people) yield [n, { x: n.pos.x, z: n.pos.z, size: n.fig.size }];
+    for (const d of this.dogs) yield [d, { x: d.fig.root.position.x, z: d.fig.root.position.z, size: 0.36 }];
+    for (const a of this.herd) yield [a, { x: a.pos.x, z: a.pos.z, size: a.kind === 'gallina' ? 0.22 : 0.62 }];
+  }
+
+  /** Esconde los globos de diálogo durante la repetición y devuelve con qué regresarlos. */
+  mute() {
+    const on = this.shouts.filter((s) => s.sprite.visible);
+    for (const s of on) s.sprite.visible = false;
+    return () => { for (const s of on) s.sprite.visible = true; };
   }
 
   private find(temper: Character['temper']) { return this.people.find((n) => n.who.temper === temper); }
@@ -644,6 +662,7 @@ export class Crowd {
       d.startle();
       if (show.actor === 'jugador') show.record('perro', Math.hypot(show.body.x - x, show.body.z - z));
     }
+    for (const a of this.herd) show.timeline.at(show.now + soundDelay(reach(a.pos.x, a.pos.z)), () => a.hear(show, p, power));
     for (const a of this.alarms) {
       if (show.now < a.quiet || !alarmed(reach(a.x, a.z), power)) continue;
       a.until = show.now + rnd(5, 7.5);
@@ -663,6 +682,7 @@ export class Crowd {
       n.glitter(dt, show);
     }
     for (const d of this.dogs) d.update(dt, show.now, show, street, threats, me);
+    for (const a of this.herd) a.update(dt, show, [...threats, { x: me.x, z: me.z, r: 1.6 }]);
     for (const s of this.shouts) s.update(show.now);
     for (const a of this.alarms) {
       if (!a.loop) continue;

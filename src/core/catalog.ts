@@ -1,0 +1,46 @@
+/** Artículos por categoría, en el orden en que salen en la barra. */
+export const GROUPS = {
+  suelo: ['volcan', 'trompo', 'cascada', 'tapete', 'humo', 'bote'],
+  aire: ['cohete', 'paracaidas', 'silbador', 'candela', 'torta', 'cantoya'],
+  mano: ['petardo', 'bengala', 'paloma', 'buscapies'],
+  especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'drones'],
+} as const;
+
+export type GroupId = keyof typeof GROUPS;
+export type ItemType = (typeof GROUPS)[GroupId][number];
+
+export const GROUP_IDS = Object.keys(GROUPS) as GroupId[];
+export const TYPES: readonly ItemType[] = GROUP_IDS.flatMap((g) => [...GROUPS[g]]);
+
+export const groupOf = (t: ItemType) => GROUP_IDS.find((g) => (GROUPS[g] as readonly ItemType[]).includes(t))!;
+
+/** Qué artículo está elegido. Cada categoría recuerda el último que se usó en ella. */
+export class Picker {
+  private last = Object.fromEntries(GROUP_IDS.map((g) => [g, GROUPS[g][0]])) as Record<GroupId, ItemType>;
+  constructor(public selected: ItemType) { this.choose(selected); }
+
+  get group() { return groupOf(this.selected); }
+
+  choose(t: ItemType) {
+    this.last[groupOf(t)] = t;
+    return (this.selected = t);
+  }
+
+  /** Recorre todos en fila: al pasar el último de una categoría entra a la siguiente. */
+  step(by: number) {
+    const i = TYPES.indexOf(this.selected) + by;
+    return this.choose(TYPES[((i % TYPES.length) + TYPES.length) % TYPES.length]);
+  }
+
+  /** Salta de categoría y vuelve al que se tenía ahí. */
+  turn(by: number) {
+    const i = GROUP_IDS.indexOf(this.group) + by;
+    return this.choose(this.last[GROUP_IDS[((i % GROUP_IDS.length) + GROUP_IDS.length) % GROUP_IDS.length]]);
+  }
+
+  /** El número `n`, desde 1, de la categoría abierta; si no existe, no cambia nada. */
+  number(n: number) {
+    const t = (GROUPS[this.group] as readonly ItemType[])[n - 1];
+    return t ? this.choose(t) : this.selected;
+  }
+}

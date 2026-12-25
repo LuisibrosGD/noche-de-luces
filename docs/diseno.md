@@ -2,13 +2,18 @@
 
 **Para qué:** vivir la experiencia de encender pirotecnia sin gastar en la real.
 
-**Qué es:** un juego 3D en primera persona, de noche, en temporada navideña.
-Hay cuatro lugares: calle, plaza, playa y azotea; y tres climas: despejado, viento y llovizna.
+**Qué es:** un juego 3D en primera persona, en temporada navideña.
+Hay seis lugares: calle, plaza, playa, azotea, rancho y estadio; tres horas: atardecer, noche y madrugada con neblina;
+y cuatro climas: despejado, viento, llovizna y nieve.
 Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos para alejarse.
 
-**Artículos:** petardo, luz de bengala (en la mano), volcán, cohete, candela romana, torta de varios tiros,
-buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes, torito,
-barril de cien cohetes y bomba de feria (el mortero se vuelve a cargar solo).
+**Artículos**, en la barra por categoría:
+- Suelo: volcán, trompo, cascada, tapete de cuetes (truena de punta a punta), humo de colores y bote volador.
+- Aire: cohete, cohete con paracaídas (luces que bajan flotando), cometas silbadores (suben en espiral y se cruzan),
+  candela romana, torta de varios tiros y globo de Cantoya.
+- Mano: petardo, luz de bengala, paloma y buscapiés.
+- Especiales: castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones
+  (estrella, corazón, árbol, globo y el año que viene). La bomba y los drones se vuelven a cargar solos.
 
 **Reglas**
 - Todo es gratis e ilimitado: sin monedas, niveles ni derrota.
@@ -20,10 +25,15 @@ barril de cien cohetes y bomba de feria (el mortero se vuelve a cargar solo).
 - Seis vecinos tienen carácter y están en todos los lugares: Doña Chelo pierde la paciencia con el ruido y va a regañar,
   el Tío Beto presume y enciende lo más grande, Toñito sigue al jugador, Don Rafa no oye, Lupita se asusta de todo y Memo graba.
   Los demás solo tienen nombre. Con E se les saluda.
-- El dron vuela hasta 95 m del jugador y 150 m de altura. Desde él se enciende a distancia, pero no se coloca nada.
+- El dron vuela hasta 95 m del jugador y 150 m de altura. Desde él se enciende a distancia y se sueltan
+  petardos, palomas y buscapiés ya encendidos; no se coloca nada.
 - Los estallidos fuertes hacen ladrar a los perros y disparan las alarmas de los autos cercanos.
 - Los vecinos también encienden lo suyo y contestan desde lejos. Se puede apagar en el menú.
 - El viento se lleva humo, chispas, cohetes y globos. La llovizna deja charcos que reflejan.
+- La nieve cuaja en unos veinte segundos en todo lo que mira hacia arriba; quien camina deja huellas y la nevada las borra.
+- En el rancho hay vacas, caballos y gallinas que corren cuando algo truena, sin salirse de su corral ni lastimarse.
+- En el estadio la tribuna hace la ola, brinca y ruge con lo que abre en el cielo.
+- Con V se repite el show desde que se encendió la primera mecha (hasta dos minutos y medio), con el juego detenido.
 - El Año Nuevo sigue el reloj real: campanadas, abrazos y todo el barrio lanzando. También se puede adelantar.
 - Hay 12 retos opcionales; no dan ni quitan nada.
 - Muy cerca de un estallido tiembla la pantalla y zumban los oídos, sin daño.

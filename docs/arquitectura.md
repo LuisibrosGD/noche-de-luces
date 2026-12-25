@@ -4,16 +4,17 @@
 
 | Carpeta | Qué contiene | De qué depende |
 |---|---|---|
-| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, personajes y sus frases | De nada |
-| `src/engine` | Chispas, humo, luces, sonido y reflejos | `core` |
-| `src/world` | Lugares, cielo, clima, agua y figuras de personas y perros | `core`, `engine` |
+| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, personajes y sus frases | De nada |
+| `src/engine` | Chispas, humo, luces, sonido, reflejos y la grabación de poses | `core` |
+| `src/world` | Lugares, cielo, hora, clima, nieve, agua y figuras de personas y animales | `core`, `engine` |
 | `src/items` | Artículos y sus efectos | `core`, `engine`, y de `world` el tipo `Place`, las texturas y las figuras |
 
 Encima están las piezas que los unen:
 
 - `main.ts`: arranque, menú, teclado, cambio de lugar y bucle de cuadros.
 - `game.ts`: colocar, encender, unir mechas, aventar y limpiar.
-- `crowd.ts`: vecinos, perros y alarmas.
+- `crowd.ts`: vecinos, perros y alarmas; `herd.ts`, los animales del rancho.
+- `replay.ts`: graba el show y lo repite.
 - `newYear.ts`: cuenta regresiva y festejo.
 - `player.ts` y `hands.ts`: caminar, saltar, mirar y las manos.
 - `drone.ts`: vuelo del dron y el jugador visto desde arriba.
@@ -32,7 +33,7 @@ Así, un artículo nuevo que llame a `show.blast` ya asusta perros, dispara alar
 ## Vida de un artículo
 
 `idle` (colocado) → `fuse` (mecha encendida) → `active` (corre su efecto) → `spent` (queda el resto 30 s y se retira).
-La bomba es la excepción: con `it.reload()` regresa a `idle` para encenderse otra vez.
+La bomba y los drones son la excepción: con `it.reload()` regresan a `idle` para encenderse otra vez. Los drones son `electric`: no llevan mecha.
 
 `Item` lleva la mecha, el vuelo cuando se avienta y la limpieza. El efecto es una función que recibe el `Item`, asigna `it.effect = (t, dt) => …` y al final llama a `it.spend()`. `it.owner` dice si fue el jugador o un vecino; solo lo del jugador cuenta para los retos.
 
@@ -64,6 +65,27 @@ Con el dron en el aire hay dos posiciones: `show.eye` es la cámara (lo que se v
 
 `core/characters.ts` dice quién es quién: nombre, carácter (`temper`) y frases por momento. `cast` los reparte y pone a los seis de siempre cerca de donde empieza el jugador. `world/looks.ts` los viste y `crowd.ts` decide qué hace cada carácter.
 
+## Hora y neblina
+
+`hour.ts` tiene una tabla con los tonos de cada hora y pinta con ellos el cielo, la luz pareja, la luna o el sol, el humo y la bruma. No agrega luces: cambia el color de las que ya existen (`place.daylight`). La bruma está puesta siempre, aunque sea con densidad cero, porque ponerla y quitarla recompilaría los materiales. Lo que brilla con mezcla aditiva lleva `fog: false`.
+
+## Nieve
+
+`snow.ts` agrega unas líneas al shader de todos los materiales del lugar: lo que mira hacia arriba se pone blanco según `SNOW`, que sube poco a poco mientras nieva. Lo hace `Kit.finish`, así que un lugar nuevo ya nace con nieve. Los materiales con su propio `onBeforeCompile` se respetan y no la juntan. Las huellas son 900 calcomanías que se reciclan.
+
+## Repetición
+
+`core/tape.ts` decide cuándo empieza y termina una toma y qué cámara sigue; `replay.ts` junta las cintas. Mientras algo del jugador arde se anota, con la hora del juego:
+
+- lo que se escribe en los anillos de chispas y humo (`ParticleBuffer.tape`);
+- las luces de cada cuadro y los destellos (`Lights.tape`), y los sonidos (`Audio.tape`);
+- la pose de cada objeto de `game.world` y `crowd.group`, 15 veces por segundo y solo si cambió (`NodeTape`);
+- la cámara, el jugador y los ánimos del lugar (`place.moods`).
+
+Al repetir, `show.now` se detiene. Cada pieza guarda cómo estaba (`stash`), se vuelve a correr lo anotado con otro reloj y al salir todo regresa a su lugar. Se mueven los objetos originales, no copias. Una toma ocupa 120 MB como mucho; si se pasa, olvida lo más viejo.
+
+**Lo que no se graba:** cambios de color u opacidad de un material y lo que haga `place.tick` por su cuenta. Si algo de eso importa, va en `place.moods`.
+
 ## Clima y agua
 
 `weather.ts` mueve `WIND`, dibuja la lluvia y moja el piso poco a poco. El mar y los charcos usan un mismo reflejo (`mirror.ts`), que dibuja la escena otra vez a media resolución. Solo se calcula si hay mar o si el piso está mojado, y únicamente en un plano a la vez.
@@ -74,7 +96,7 @@ Con el dron en el aire hay dos posiciones: `show.eye` es la cámara (lo que se v
 
 ## Lo que se guarda
 
-`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, clima, si los vecinos encienden y los retos cumplidos. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
+`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden y los retos cumplidos. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
 
 ## Rendimiento
 
@@ -87,7 +109,8 @@ En `npm run dev` existe `window.dev`:
 ```js
 dev.shot('volcan', 3)          // coloca, enciende y congela a los 3 s
 dev.enter('playa')             // cambia de lugar
-dev.weather.set('llovizna')
+dev.weather.set('nieve', true)  // true: ya cuajada
+dev.daylight.set('atardecer', dev.place())
 dev.newYear.rehearse(5)        // faltan 5 segundos
 dev.setMode('play'); dev.step(10)  // avanza 10 s de golpe
 ```

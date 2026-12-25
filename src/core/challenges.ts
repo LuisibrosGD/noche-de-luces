@@ -12,7 +12,7 @@ export const CHALLENGES = [
   { id: 'pinata', title: 'Rompe una piñata con cohetes', goal: 1 },
   { id: 'torito', title: 'Aguanta 8 segundos a menos de 4 metros del torito', goal: 8 },
   { id: 'choque', title: 'Estrella un cohete contra algo', goal: 1 },
-  { id: 'lugares', title: 'Enciende algo en los cuatro lugares', goal: 4 },
+  { id: 'lugares', title: 'Enciende algo en cuatro lugares distintos', goal: 4 },
   { id: 'anonuevo', title: 'Recibe el Año Nuevo', goal: 1 },
 ] as const satisfies readonly Challenge[];
 export type ChallengeId = (typeof CHALLENGES)[number]['id'];

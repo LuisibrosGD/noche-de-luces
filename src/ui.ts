@@ -1,9 +1,11 @@
-import { TYPES, type ItemType } from './items/models';
+import { GROUP_IDS, groupOf, GROUPS, type GroupId, type ItemType } from './core/catalog';
+import { THROWABLE } from './items/models';
 import type { Hud } from './game';
 import { CHALLENGES, type Challenges } from './core/challenges';
 import { remaining, secondsToNewYear } from './core/newYear';
 import type { Billboard } from './newYear';
 import { PLACES } from './world/places';
+import { HOURS } from './world/hour';
 import { WEATHERS } from './world/weather';
 
 const icon = (body: string) =>
@@ -26,14 +28,15 @@ const LOOK: Record<ItemType, [string, string]> = {
   torito: ['Torito', icon('<path d="M9 11c-4 0-6-3-5-7 1 3 3 4 6 4h12c3 0 5-1 6-4 1 4-1 7-5 7"/><path d="M9 9c0 8 2 13 7 19 5-6 7-11 7-19M13 14v0M19 14v0M13.500 23h5"/>')],
   barril: ['Barril', icon('<path d="M9 14c-2 5-2 9 0 15h14c2-6 2-10 0-15zM7.800 19h16.400M7.800 25h16.400"/><path d="M11 14V8l1-2 1 2v6M15 14V5l1-2 1 2v9M19 14V8l1-2 1 2v6"/>')],
   bomba: ['Bomba', icon('<path d="M12 15h8v13h-8zM7 28h18M12 22l-3 6M20 22l3 6"/><circle cx="16" cy="7" r="3.500"/><path d="M16 3.500c0-1.500 1-2 2.500-2M9 5 7 3.500M9 10l-2 1.500M23 5l2-1.500M23 10l2 1.500"/>')],
+  tapete: ['Tapete', icon('<path d="M3 24h4l2-4h5l2-4h5l2-4h6"/><path d="M8 24v4M12 20v4M17 16v4M21 16v4M26 12v4"/><path d="M5 17 3 15M6 12V9M10 14l2-2M3 12h0"/>')],
+  humo: ['Humo', icon('<path d="M12 18h8v11h-8zM12 22h8"/><path d="M16 18c-2-2-7-1-7-5a4 4 0 0 1 4-4c0-4 4-6 7-4 4-1 6 3 4 6 1 4-5 4-8 7z"/>')],
+  paracaidas: ['Paracaídas', icon('<path d="M5 13a11 9 0 0 1 22 0c-2-2-5-2-7 0-2-2-6-2-8 0-2-2-5-2-7 0z"/><path d="M5 13l10 12M27 13 17 25M12 13l3.500 12M20 13l-3.500 12"/><circle cx="16" cy="27" r="2"/>')],
+  silbador: ['Silbadores', icon('<path d="M11 29c0-4 10-5 10-9s-10-4-10-8 5-4 5-8M21 29c0-4-10-5-10-9s10-4 10-8"/><path d="m13.500 6 2.500-4 2.500 4M5 9c-2 2-2 5 0 7M27 9c2 2 2 5 0 7"/>')],
+  drones: ['Drones', icon('<path d="M16 4v0M12 10v0M20 10v0M5 12v0M27 12v0M9 17v0M23 17v0M10 24v0M22 24v0M16 21v0" stroke-width="3.500"/><path d="M12 29h8M16 26v3"/>')],
   torta: ['Torta', icon('<path d="M5 17h22v12H5zM5 22h22M9 17v-3M16 17v-3M23 17v-3M9 10 7 5M16 10V4M23 10l2-5"/>')],
 };
 
-/** Tecla de cada artículo. Ya están ocupadas para otra cosa W, A, S, D, E, F, P, Q, R, T y X. */
-export const KEYS: Record<ItemType, string> = {
-  petardo: '1', bengala: '2', volcan: '3', cohete: '4', candela: '5', torta: '6', buscapies: '7', trompo: '8', paloma: '9', cascada: '0',
-  castillo: 'C', bote: 'V', cantoya: 'B', pinata: 'N', torito: 'M', barril: 'G', bomba: 'H',
-};
+const GROUP_NAMES: Record<GroupId, string> = { suelo: 'Suelo', aire: 'Aire', mano: 'Mano', especiales: 'Especiales' };
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -55,7 +58,9 @@ export class Ui implements Hud, Billboard {
   readonly hosts = el<HTMLInputElement>('hosts');
   onPlace: (id: string) => void = () => {};
   onWeather: (id: string) => void = () => {};
+  onHour: (id: string) => void = () => {};
   readonly markPlace = chips('place', Object.fromEntries(Object.entries(PLACES).map(([k, v]) => [k, v.name])), (v) => this.onPlace(v));
+  readonly markHour = chips('hour', HOURS, (v) => this.onHour(v));
   readonly markWeather = chips('weather', WEATHERS, (v) => this.onWeather(v));
   readonly play = el<HTMLButtonElement>('play');
   readonly volume = el<HTMLInputElement>('volume');
@@ -65,7 +70,10 @@ export class Ui implements Hud, Billboard {
   private timer = 0;
 
   constructor() {
-    el('bar').innerHTML = TYPES.map((t) => `<div class="slot" data-t="${t}"><b>${KEYS[t]}</b>${LOOK[t][1]}<span>${LOOK[t][0]}</span></div>`).join('');
+    const slot = (t: ItemType, i: number) =>
+      `<div class="slot${THROWABLE.includes(t) ? ' light' : ''}" data-t="${t}"><b>${i + 1}</b>${LOOK[t][1]}<span>${LOOK[t][0]}</span></div>`;
+    el('bar').innerHTML = `<div class="tabs"><kbd>Tab</kbd>${GROUP_IDS.map((g) => `<span data-g="${g}">${GROUP_NAMES[g]}</span>`).join('')}</div>`
+      + GROUP_IDS.map((g) => `<div class="group" data-g="${g}">${GROUPS[g].map(slot).join('')}</div>`).join('');
   }
 
   clock(text: string) {
@@ -94,15 +102,28 @@ export class Ui implements Hud, Billboard {
   drone(height: number | null) {
     const d = el('drone');
     d.hidden = height === null;
-    el('bar').classList.toggle('away', height !== null);
+    // Desde el aire solo se suelta lo que se puede aventar.
+    el('bar').classList.toggle('air', height !== null);
     const text = `Dron a ${Math.round(height ?? 0)} m`;
     if (d.textContent !== text) d.textContent = text;
+  }
+
+  /** Nombre de la cámara y avance de la repetición, o null cuando no hay. */
+  replay(name: string | null, progress = 0) {
+    el('replay').hidden = name === null;
+    el('hud').hidden = name !== null;
+    if (name === null) return;
+    const b = el('camera');
+    if (b.textContent !== name) b.textContent = name;
+    el('replay').style.setProperty('--p', `${(progress * 100).toFixed(1)}%`);
   }
 
   toggleGoals() { el('goals').hidden = !el('goals').hidden; }
 
   select(t: ItemType) {
+    const g = groupOf(t);
     document.querySelectorAll<HTMLElement>('.slot').forEach((s) => s.classList.toggle('on', s.dataset.t === t));
+    document.querySelectorAll<HTMLElement>('#bar [data-g]').forEach((s) => s.classList.toggle('on', s.dataset.g === g));
   }
 
   hint(html: string, progress = 0) {

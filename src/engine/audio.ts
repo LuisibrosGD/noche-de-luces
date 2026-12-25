@@ -2,9 +2,9 @@ import type { Vec } from '../core/ballistics';
 import { soundDelay } from '../core/hearing';
 
 export type SoundName =
-  | 'boom' | 'bang' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'launch' | 'hiss' | 'crickets' | 'step' | 'click'
+  | 'boom' | 'bang' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'launch' | 'hiss' | 'crickets' | 'step' | 'crunch' | 'click'
   | 'whizz' | 'alarm' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
-  | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
+  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'squeal' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
 
 const noise = () => Math.random() * 2 - 1;
 type Synth = (t: number) => number;
@@ -12,8 +12,11 @@ type Synth = (t: number) => number;
 /** Recetas de cada sonido: segundos que dura y función que calcula cada muestra. */
 function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
   const lowpass = () => {
-    let y = 0;
-    return (x: number, hz: number) => (y += (1 - Math.exp((-2 * Math.PI * hz) / rate)) * (x - y));
+    let y = 0, last = 0, k = 0;
+    return (x: number, hz: number) => {
+      if (hz !== last) k = 1 - Math.exp((-2 * Math.PI * (last = hz)) / rate);
+      return (y += k * (x - y));
+    };
   };
   const tone = () => {
     let ph = 0;
@@ -112,6 +115,62 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
         return (m[0](x) + m[1](x) + m[2](x) * 0.6) * Math.min(1, t * 60) * Math.exp(-t * 11);
       };
     }],
+    moo: [1.7, () => {
+      const m = [band(380, 90), band(760, 130), band(2100, 300)];
+      let ph = 0;
+      return (t) => {
+        const k = t / 1.7;
+        ph = (ph + (112 + 46 * Math.sin(Math.min(1, k * 1.5) * Math.PI * 0.6) - 26 * k + 2 * Math.sin(t * 38)) / rate) % 1;
+        const x = (1 - 2 * ph) * 0.9 + noise() * 0.1;
+        return (m[0](x) * 1.3 + m[1](x) * Math.min(1, k * 4) + m[2](x) * 0.2) * Math.min(1, t * 9) * Math.min(1, (1.7 - t) * 3.4);
+      };
+    }],
+    neigh: [1.5, () => {
+      const m = [band(900, 220), band(1900, 320), band(3300, 500)];
+      let ph = 0;
+      return (t) => {
+        const k = t / 1.5;
+        ph = (ph + (820 - 480 * k) * (1 + 0.13 * Math.sin(t * 62)) / rate) % 1;
+        const x = (1 - 2 * ph) * 0.75 + noise() * 0.35;
+        return (m[0](x) + m[1](x) * 0.9 + m[2](x) * 0.5) * (0.62 + 0.38 * Math.sin(t * 62)) * Math.min(1, t * 22) * (1 - k) ** 0.7;
+      };
+    }],
+    cluck: [0.9, () => {
+      const m = [band(950, 180), band(2300, 350)];
+      let ph = 0;
+      return (t) => {
+        // Tres cacareos cortos y uno largo que sube.
+        const long = t > 0.54, u = long ? (t - 0.54) / 0.34 : (t % 0.18) / 0.07;
+        if (u > 1) return 0;
+        ph = (ph + (long ? 520 + 520 * Math.sin(u * 2.4) : 430 + 160 * u) / rate) % 1;
+        const x = (1 - 2 * ph) * 0.8 + noise() * 0.25;
+        return (m[0](x) + m[1](x) * 0.7) * Math.sin(u * Math.PI) ** 0.6;
+      };
+    }],
+    // Miles de personas platicando: varias franjas de voz que suben y bajan cada una por su lado.
+    murmur: [5, () => {
+      const all = [310, 420, 540, 690, 880, 1150].map((hz, i) => ({ f: band(hz, 110), s: (Math.PI * 2 * (2 + i)) / 5, p: i * 1.9, k: 0 }));
+      const lp = lowpass();
+      let left = 0;
+      return (t) => {
+        // El vaivén es lento: calcularlo en cada muestra haría esperar al jugador al empezar.
+        if (left-- <= 0) {
+          left = 200;
+          for (const v of all) v.k = 0.6 + 0.3 * Math.sin(t * v.s + v.p) + 0.2 * Math.sin(t * v.s * 5 + v.p);
+        }
+        const n = noise();
+        let sum = 0;
+        for (const v of all) sum += v.f(n) * v.k;
+        return lp(sum, 1600) * 2.6;
+      };
+    }],
+    roar: [4.2, () => {
+      const f = [band(620, 260), band(1050, 380), band(1700, 600)], lp = lowpass();
+      return (t) => {
+        const k = t / 4.2, n = noise(), swell = Math.min(1, t * 2.6) * (1 - k) ** 1.3;
+        return lp(f[0](n) + f[1](n) * 0.9 + f[2](n) * 0.6, 3000) * swell * (1 + 0.15 * Math.sin(t * 9));
+      };
+    }],
     ooh: [2.2, () => voices(9, 2.2, [430, 830, 2500], (k) => 1 + 0.32 * Math.sin(k * 2.6), 0.08)],
     cheer: [2.4, () => voices(14, 2.4, [760, 1350, 2700], (k) => 1.55 + 0.5 * Math.sin(k * 3), 0.2)],
     gasp: [0.9, () => voices(6, 0.9, [820, 1450, 2800], (k) => 2.3 - 0.7 * k, 0.28)],
@@ -154,6 +213,16 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
         return env * (0.34 * a(hz) + lp(noise(), 5000) * 0.35);
       };
     }],
+    // Silbador: tono limpio que sube, baja y tiembla, como un globo al que se le escapa el aire.
+    squeal: [2.2, () => {
+      const a = tone(), b = tone(), lp = lowpass();
+      return (t) => {
+        const env = Math.min(1, t * 14) * Math.min(1, (2.2 - t) * 5);
+        const hz = 2350 + 850 * Math.sin(t * 4.3 - 0.6) + 260 * Math.sin(t * 23) + 60 * Math.sin(t * 171);
+        const n = noise();
+        return env * (0.3 * a(hz) + 0.1 * b(hz * 2.02) + (n - lp(n, 3500)) * 0.09);
+      };
+    }],
     launch: [1.6, () => {
       const lp = lowpass();
       return (t) => lp(noise(), 1200 + 3800 * Math.exp(-t * 2)) * 1.4 * Math.min(1, t * 30) * Math.exp(-t * 2.4);
@@ -191,15 +260,27 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
       const lp = lowpass();
       return (t) => lp(noise(), 650) * 2 * Math.sin(Math.min(1, t / 0.16) * Math.PI) ** 2 * Math.exp(-t * 14);
     }],
+    // Pisada en la nieve: muchos granitos que truenan bajo el zapato.
+    crunch: [0.3, () => {
+      const lp = lowpass(), hi = lowpass();
+      let e = 0;
+      return (t) => {
+        const press = Math.sin(Math.min(1, t / 0.28) * Math.PI) ** 1.4;
+        if (Math.random() < (900 * press) / rate) e = 0.3 + Math.random() * 0.7;
+        e *= Math.exp(-700 / rate);
+        const x = hi(noise() * e, 3800);
+        return (x - lp(x, 420)) * 1.6 * press;
+      };
+    }],
     click: [0.08, () => (t) => noise() * (Math.exp(-t * 260) + 0.6 * Math.exp(-Math.abs(t - 0.035) * 500)) * 0.7],
   };
 }
 
 /** Sonidos cuyo volumen depende del azar de sus voces y conviene emparejar. */
-const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap']);
+const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap', 'moo', 'neigh', 'cluck', 'murmur', 'roar']);
 
 /** Fondos y bucles de ruido, que hay que coser para que no chasqueen. */
-const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea']);
+const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea', 'murmur']);
 
 export interface LoopHandle {
   move(p: Vec): void;
@@ -212,6 +293,11 @@ interface PlayOptions { gain?: number; rate?: number; reach?: number; echo?: num
 const silent: LoopHandle = { move() {}, level() {}, stop() {} };
 
 /** Sonido generado por código. No usa archivos y respeta la distancia, la dirección y el retraso. */
+export type SoundEvent =
+  | { kind: 'play'; name: SoundName; p: Vec; o: PlayOptions }
+  | { kind: 'loop'; id: number; name: SoundName; p: Vec; gain: number; rate: number; reach: number }
+  | { kind: 'move'; id: number; p: Vec } | { kind: 'level'; id: number; v: number } | { kind: 'stop'; id: number };
+
 export class Audio {
   private ctx: AudioContext | null = null;
   private buffers = new Map<SoundName, AudioBuffer>();
@@ -227,6 +313,11 @@ export class Audio {
   private volume = 0.8;
   private ear: Vec = { x: 0, y: 0, z: 0 };
   private voices = 0;
+  private nextLoop = 1;
+  /** Por aquí pasa todo lo que suena en un lugar; la repetición usa otro para callar al juego. */
+  private bus!: { dry: GainNode; wet: GainNode };
+  /** A quién se le avisa lo que suena, cuando se está grabando. */
+  tape: ((e: SoundEvent) => void) | null = null;
 
   /** Hay que llamarlo desde un clic: el navegador no deja sonar nada antes. */
   start() {
@@ -255,6 +346,7 @@ export class Audio {
     this.echo.buffer = this.streetEcho(ctx);
     this.echoLevel = ctx.createGain();
     this.echo.connect(this.echoLevel).connect(this.muffle);
+    this.bus = this.newBus(ctx);
     this.muffle.connect(comp);
     // Tope suave: por fuerte que sea el show, la salida nunca pasa de 1 y no cruje.
     const drive = ctx.createGain();
@@ -361,6 +453,26 @@ export class Audio {
     }
   }
 
+  private newBus(ctx: AudioContext) {
+    const dry = ctx.createGain(), wet = ctx.createGain();
+    dry.connect(this.muffle);
+    wet.connect(this.echo);
+    return { dry, wet };
+  }
+
+  /** Calla lo que suena en el juego y devuelve con qué regresarlo. */
+  stash() {
+    const ctx = this.ctx;
+    if (!ctx) return () => {};
+    const live = this.bus, mine = (this.bus = this.newBus(ctx));
+    for (const g of [live.dry, live.wet]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    return () => {
+      for (const g of [mine.dry, mine.wet]) g.disconnect();
+      for (const g of [live.dry, live.wet]) g.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
+      this.bus = live;
+    };
+  }
+
   private distance(p: Vec) {
     return Math.hypot(p.x - this.ear.x, p.y - this.ear.y, p.z - this.ear.z);
   }
@@ -374,11 +486,11 @@ export class Audio {
     pan.panningModel = this.voices > 24 ? 'equalpower' : 'HRTF';
     pan.rolloffFactor = 0;
     pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z;
-    air.connect(gain).connect(pan).connect(this.muffle);
+    air.connect(gain).connect(pan).connect(this.bus.dry);
     if (echo > 0) {
       const send = ctx.createGain();
       send.gain.value = echo;
-      gain.connect(send).connect(this.echo);
+      gain.connect(send).connect(this.bus.wet);
     }
     return { air, gain, pan };
   }
@@ -386,6 +498,7 @@ export class Audio {
   /** `reach` es la distancia, en metros, a la que el sonido baja a la mitad. */
   play(name: SoundName, p: Vec, { gain = 1, rate = 1, reach = 20, echo = 0.4 }: PlayOptions = {}) {
     const ctx = this.ctx;
+    this.tape?.({ kind: 'play', name, p: { x: p.x, y: p.y, z: p.z }, o: { gain, rate, reach, echo } });
     if (!ctx || ctx.state !== 'running' || this.voices > 70) return;
     const d = this.distance(p);
     const src = ctx.createBufferSource();
@@ -411,8 +524,12 @@ export class Audio {
     src.loop = true;
     src.playbackRate.value = rate;
     const c = this.chain(ctx, p, 0.12);
+    const id = this.nextLoop++;
+    this.tape?.({ kind: 'loop', id, name, p: { x: p.x, y: p.y, z: p.z }, gain, rate, reach });
     let level = 1;
     let at = p;
+    // Se llama en cada cuadro, pero solo se anota lo que se alcanzaría a oír.
+    let noted = { x: p.x, y: p.y, z: p.z }, loud = 1;
     const apply = () => {
       c.gain.gain.setTargetAtTime((gain * level * reach) / (reach + this.distance(at)), ctx.currentTime, 0.05);
     };
@@ -426,13 +543,19 @@ export class Audio {
     return {
       move: (q) => {
         at = q;
+        if (this.tape && Math.hypot(q.x - noted.x, q.y - noted.y, q.z - noted.z) > 0.25) this.tape({ kind: 'move', id, p: (noted = { x: q.x, y: q.y, z: q.z }) });
         c.pan.positionX.value = q.x; c.pan.positionY.value = q.y; c.pan.positionZ.value = q.z;
         apply();
       },
-      level: (v) => { level = v; apply(); },
+      level: (v) => {
+        level = v;
+        apply();
+        if (this.tape && Math.abs(v - loud) > 0.04) this.tape({ kind: 'level', id, v: (loud = v) });
+      },
       stop: () => {
         if (done) return;
         done = true;
+        this.tape?.({ kind: 'stop', id });
         this.voices--;
         c.gain.gain.cancelScheduledValues(ctx.currentTime);
         c.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06);

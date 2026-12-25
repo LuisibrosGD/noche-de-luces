@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { reflect, velocityAt, type Vec } from '../core/ballistics';
 import type { Obstacles } from '../core/obstacles';
-import { ParticleBuffer } from './particleBuffer';
+import type { Track } from '../core/tape';
+import { ParticleBuffer, type Chunk } from './particleBuffer';
 import { TRAJECTORY_GLSL, WIND } from './trajectory';
 
 export type RGB = readonly [number, number, number];
@@ -37,7 +38,7 @@ export interface Spark {
 
 const vertex = /* glsl */ `
 attribute vec4 a0, a1, a2, a3, a4, a5, a6;
-uniform float uTime, uScale, uMinRadius, uFloor;
+uniform float uTime, uScale, uMinRadius, uFloor, uFog;
 uniform vec2 uHalf;
 varying vec2 vP, vA, vB;
 varying float vR, vHead, vTail;
@@ -74,6 +75,8 @@ void main() {
   vTail = bright * pow(max(1.0 - a4.z / total, 0.0), 1.6);
   if (a4.w <= 0.0) { vHead = bright; vTail = bright; }
   vColor = mix(a2.rgb, a3.rgb, smoothstep(a5.z - 0.12, a5.z + 0.12, t));
+
+  vColor *= exp(-uFog * uFog * ch.w * ch.w);
 
   float r = a2.w * uScale / ch.w;
   if (r < uMinRadius) {
@@ -112,6 +115,7 @@ export class Sparks {
   readonly uniforms = {
     uTime: { value: 0 },
     uFloor: { value: 0.03 },
+    uFog: { value: 0 },
     uScale: { value: 500 },
     uMinRadius: { value: 1.6 },
     uHalf: { value: new THREE.Vector2(500, 500) },
@@ -184,11 +188,16 @@ export class Sparks {
     }
   }
 
+  /** Para la repetición: anotar lo que se emite, vaciar el anillo y volver a escribir lo anotado. */
+  tape(to: Track<Chunk> | null) { this.buf.tape = to; }
+  stash() { return this.buf.stash(); }
+  load(c: Chunk) { this.buf.load(c); }
+
   update(time: number, camera: THREE.PerspectiveCamera, width: number, height: number) {
     this.uniforms.uTime.value = time;
     this.uniforms.uHalf.value.set(width / 2, height / 2);
     this.uniforms.uScale.value = (camera.projectionMatrix.elements[5] * height) / 2;
     this.uniforms.uMinRadius.value = Math.max(1.3, height / 520);
-    this.buf.flush();
+    this.buf.flush(time);
   }
 }
