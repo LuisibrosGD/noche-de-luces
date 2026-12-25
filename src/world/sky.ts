@@ -8,6 +8,8 @@ export function createSky() {
     uTime: { value: 0 },
     /** Nublado: 0 despejado, 1 cubierto. */
     uCloud: { value: 0 },
+    /** 1 en la playa: hacia el mar no hay luces bajo el horizonte. */
+    uShore: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -23,7 +25,7 @@ export function createSky() {
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       uniform vec3 uGlow, uGlowDir;
-      uniform float uTime, uCloud;
+      uniform float uTime, uCloud, uShore;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float ridge(float a) {
         return 0.105 + 0.035 * sin(a * 3.0 + 1.0) + 0.022 * sin(a * 7.0) + 0.009 * sin(a * 17.0 + 2.0) + 0.004 * sin(a * 41.0);
@@ -65,10 +67,12 @@ export function createSky() {
         float r = ridge(az);
         if (d.y < r) {
           c = vec3(0.007, 0.007, 0.014) + uGlow * 0.14;
+          // Mar adentro, hasta tocar los cerros del otro lado de la bahía.
+          c += vec3(0.011, 0.010, 0.020) * uShore * step(d.z, 0.0) * step(d.y, 0.0);
           vec2 g = vec2(az * 210.0, d.y * 260.0);
           vec2 gi = floor(g);
           float k = hash(gi + 11.0);
-          float zone = smoothstep(r, r * 0.35, d.y);
+          float zone = smoothstep(r, r * 0.35, d.y) * (1.0 - uShore * step(d.z, 0.0) * step(d.y, 0.0));
           if (k > 1.0 - 0.2 * zone) {
             float b = smoothstep(0.42, 0.05, length(fract(g) - 0.5));
             c += mix(vec3(1.0, 0.6, 0.25), vec3(0.8, 0.9, 1.0), step(0.75, hash(gi))) * b * 0.55;

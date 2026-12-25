@@ -44,6 +44,8 @@ export class Player {
     else this.keys.delete(code);
   }
 
+  pressed(...codes: string[]) { return codes.some((c) => this.keys.has(c)); }
+
   releaseKeys() { this.keys.clear(); }
 
   look(dx: number, dy: number) {
@@ -56,6 +58,9 @@ export class Player {
   }
 
   addShake(v: number) { this.shake = Math.min(1, Math.max(this.shake, v)); }
+
+  /** Altura del suelo bajo los pies. */
+  get ground() { return this.floor; }
 
   get velocity() { return { x: this.vel.x, z: this.vel.y }; }
 

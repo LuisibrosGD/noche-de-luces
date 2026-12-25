@@ -81,6 +81,12 @@ export class Hands {
     camera.add(this.right, this.left, this.armR.group, this.armL.group);
   }
 
+  /** Con el dron en el aire no se ven las manos. */
+  hide() {
+    for (const g of [this.right, this.left, this.armR.group, this.armL.group]) g.visible = false;
+    this.raise = this.raiseL = 0;
+  }
+
   get sparkling() { return this.litAt >= 0; }
 
   lightSparkler() {

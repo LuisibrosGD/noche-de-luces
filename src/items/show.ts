@@ -34,6 +34,8 @@ export class Show {
   now = 0;
   readonly timeline = new Timeline();
   readonly eye = new THREE.Vector3();
+  /** Dónde está parado el jugador; con el dron en el aire no coincide con `eye`. */
+  readonly body = new THREE.Vector3();
   /** Hacia dónde mira el jugador. */
   readonly gaze = new THREE.Vector3(0, 0, -1);
   /** De quién es lo que está ocurriendo ahora. */
@@ -115,9 +117,14 @@ export class Show {
     const q = Math.sqrt(scale);
     let glow: RGB = color;
     let fade = 1.3;
-    const star = (d: Vec, speed: number, o: Partial<Parameters<Sparks['emit']>[0]>) =>
+    // Las enormes duran más en el cielo; las chiquitas deslumbran menos, porque salen por montones.
+    // A las enormes también se les baja el brillo: son tantas chispas juntas que taparían el color.
+    const long = scale > 2 ? 1.35 : 1;
+    const dim = Math.min(1, scale / 0.35);
+    const soft = scale > 2 ? 0.5 : 1;
+    const star = (d: Vec, speed: number, { life = rnd(1.5, 2), color: c1 = mul(color, 3), color2: c2, ...o }: Partial<Parameters<Sparks['emit']>[0]>) =>
       sparks.emit({
-        p, v: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, birth: now, life: rnd(1.5, 2), color: mul(color, 3),
+        p, v: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, birth: now, life: life * long, color: mul(c1, soft), color2: c2 && mul(c2, soft),
         size: 0.55 * q, drag: 1.6, gravity: 3.6, ...o,
       });
 
@@ -195,12 +202,12 @@ export class Show {
         break;
       }
     }
-    this.flare(p, mul(C.blanco, 3.2), 5.5 * q, 0.13);
-    this.flare(p, mul(glow, 0.22), 24 * q, 0.4);
+    this.flare(p, mul(C.blanco, 3.2 * dim), 5.5 * Math.min(q, 1.9), 0.13);
+    this.flare(p, mul(glow, 0.22 * dim * dim), 24 * Math.min(q, 1.9), 0.4);
     this.lights.burst(p, mul(glow, 1), 2.6 * Math.min(1.1, q), fade, now);
     this.puffs(p, Math.round(12 * q), { spread: 6 * q, speed: 6 * q, size: 5 * q, grow: 1.5, alpha: 0.16, life: 6 });
-    this.audio.play('boom', p, { gain: 1.25 * q, rate: 1.25 - 0.25 * scale, reach: 90, echo: 0.6 });
-    this.blast(p, 14 * scale);
+    this.audio.play('boom', p, { gain: 1.25 * Math.min(q, 1.7), rate: Math.max(0.62, 1.25 - 0.25 * scale), reach: 90, echo: 0.6 });
+    this.blast(p, 14 * Math.min(scale, 3.6));
     this.onSky.forEach((f) => f(p, scale));
   }
 }

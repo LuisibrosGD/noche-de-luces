@@ -207,8 +207,8 @@ export function torito(it: Item) {
     if (t > plan) {
       plan = t + rnd(0.7, 1.6);
       // Casi siempre embiste hacia el jugador; a veces cambia de idea.
-      const chase = Math.random() < 0.55 && Math.hypot(show.eye.x - p.x, show.eye.z - p.z) > 1.8;
-      want = chase ? Math.atan2(show.eye.x - p.x, show.eye.z - p.z) + rnd(-0.5, 0.5) : heading + rnd(-1.7, 1.7);
+      const chase = Math.random() < 0.55 && Math.hypot(show.body.x - p.x, show.body.z - p.z) > 1.8;
+      want = chase ? Math.atan2(show.body.x - p.x, show.body.z - p.z) + rnd(-0.5, 0.5) : heading + rnd(-1.7, 1.7);
     }
     const turn = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
     heading += Math.max(-3.4 * dt, Math.min(3.4 * dt, turn));
@@ -261,7 +261,7 @@ export function torito(it: Item) {
         show.audio.play('pop', q, { gain: 0.9, reach: 40, echo: 0.5 });
       });
     }
-    const near = Math.hypot(show.eye.x - p.x, show.eye.z - p.z);
+    const near = Math.hypot(show.body.x - p.x, show.body.z - p.z);
     if (near < 1.3) show.onBlast(0.16, 0);
     show.beside(it, near, dt);
     if (left <= 0) {

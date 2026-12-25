@@ -32,3 +32,14 @@ export function cakeShots(r: Rng): Shot[] {
   }
   return shots;
 }
+
+export interface BarrelShot { at: number; tilt: number; /** Hacia qué lado se inclina, en radianes. */ turn: number }
+
+/** Cien cohetes casi juntos: dos se adelantan, sale la avalancha y cuatro rezagados cierran. */
+export function barrelShots(r: Rng): BarrelShot[] {
+  return Array.from({ length: 100 }, (_, i) => {
+    const at = i < 2 ? 0.1 + i * 0.35 : i < 96 ? 0.9 + Math.sqrt((i - 2) / 94) * 1.5 + range(r, 0, 0.12) : 3 + (i - 96) * 0.42;
+    // Raíz cuadrada para que cubran el cielo parejo en vez de amontonarse en el centro.
+    return { at, tilt: i < 2 ? 0.04 : Math.sqrt(r()) * 0.42, turn: range(r, 0, Math.PI * 2) };
+  }).sort((a, b) => a.at - b.at);
+}

@@ -4,6 +4,7 @@ import { FAIRY } from './fairyLights';
 import { car, christmasTree, house, Kit, lamp, T, tree, V } from './kit';
 import type { Place } from './place';
 import { asphalt } from './textures';
+import { createTown } from './town';
 
 const ROAD = 4.6;
 const CURB = 7.4;
@@ -99,6 +100,7 @@ export function createStreet(): Place {
 
   return kit.finish({
     id: 'calle',
+    town: createTown(24, [{ x0: -17.5, x1: 17.5, z0: -54, z1: 54 }]),
     cars: cars.map(([x, z]) => ({ x, z })),
     height: (x) => (Math.abs(x) > ROAD ? WALK_H : 0),
     spawn: { x: 0.6, z: 9, yaw: 0 },

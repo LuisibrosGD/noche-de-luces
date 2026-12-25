@@ -59,6 +59,9 @@ export class FuseNetwork {
     this.lit.delete(id);
   }
 
+  /** Vuelve a estar como nuevo: se puede unir y encender otra vez. */
+  rearm(id: number) { this.remove(id); }
+
   clear() {
     this.links = [];
     this.lit.clear();

@@ -31,10 +31,12 @@ Según el caso:
 
 - Se avienta: `THROWABLE` en `models.ts`.
 - Tiene postes que estorban: `POST_X` en `models.ts`.
-- Lo encienden los vecinos: `THEIRS` en `crowd.ts`.
+- Es grande y no se atraviesa caminando: `BULK` en `models.ts`.
+- Se puede volver a usar: `it.reload()` en vez de `it.spend()`, como la bomba en `big.ts`.
+- Lo encienden los vecinos: `THEIRS` en `crowd.ts`; lo del Tío Beto, en `SHOWOFF`.
 - Suelta piezas fuera de su grupo: agrégalas a `it.extras`.
 
-La barra ya tiene 15 artículos. Con más conviene agruparla por tipo antes de seguir sumando.
+La barra ya tiene 17 artículos y casi no quedan teclas libres (J, K, L y Z). Antes de sumar más hay que agruparla por tipo.
 
 ## Un lugar
 
@@ -46,8 +48,15 @@ La barra ya tiene 15 artículos. Con más conviene agruparla por tipo antes de s
    - `homes` lleva a los vecinos; pon niños (`true`) para las bengalas y la piñata.
    - `spots` son los espacios libres donde encienden los vecinos.
    - `bell` es de donde llegan las campanadas.
+   - `town: createTown(semilla, [zona que ocupa el lugar])` pone el pueblo que se ve desde el dron.
 3. **`src/world/places.ts`**: agrégalo a `PLACES`. El menú lo muestra solo.
 4. Si el reto "los cuatro lugares" debe incluirlo, cambia su meta y su texto en `challenges.ts`.
+
+## Un vecino con carácter
+
+1. **`src/core/characters.ts`**: agrega su `temper` a `Temper` y su ficha a `CAST`, con frases de 36 letras o menos. Donde no pongas frases usa las de todos.
+2. **`src/world/looks.ts`**: cómo se ve.
+3. **`src/crowd.ts`**: si además hace algo distinto, búscalo por su `temper`. Lo que se mueve va en `Neighbor.update`.
 
 ## Un reto
 

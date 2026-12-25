@@ -7,7 +7,8 @@ Hay cuatro lugares: calle, plaza, playa y azotea; y tres climas: despejado, vien
 Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos para alejarse.
 
 **Artículos:** petardo, luz de bengala (en la mano), volcán, cohete, candela romana, torta de varios tiros,
-buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes y torito.
+buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes, torito,
+barril de cien cohetes y bomba de feria (el mortero se vuelve a cargar solo).
 
 **Reglas**
 - Todo es gratis e ilimitado: sin monedas, niveles ni derrota.
@@ -16,6 +17,10 @@ buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de C
 - El petardo, el buscapiés y la paloma también se encienden en la mano y se avientan.
 - Las chispas rebotan en paredes, autos y árboles; un cohete que choca estalla ahí mismo.
 - Los vecinos miran, aplauden, se asustan y se apartan de lo encendido. Nunca salen lastimados.
+- Seis vecinos tienen carácter y están en todos los lugares: Doña Chelo pierde la paciencia con el ruido y va a regañar,
+  el Tío Beto presume y enciende lo más grande, Toñito sigue al jugador, Don Rafa no oye, Lupita se asusta de todo y Memo graba.
+  Los demás solo tienen nombre. Con E se les saluda.
+- El dron vuela hasta 95 m del jugador y 150 m de altura. Desde él se enciende a distancia, pero no se coloca nada.
 - Los estallidos fuertes hacen ladrar a los perros y disparan las alarmas de los autos cercanos.
 - Los vecinos también encienden lo suyo y contestan desde lejos. Se puede apagar en el menú.
 - El viento se lleva humo, chispas, cohetes y globos. La llovizna deja charcos que reflejan.

@@ -4,7 +4,7 @@ import { Hands } from './hands';
 import { fuseSpit, Item } from './items/item';
 import type { Threat } from './core/crowdRules';
 import { flyCan } from './items/toys';
-import { buildModel, POST_X, rocketBody, SPECS, THROWABLE, TYPES, type ItemType } from './items/models';
+import { buildModel, BULK, POST_X, rocketBody, SPECS, THROWABLE, TYPES, type ItemType } from './items/models';
 import { randomKind, type Show } from './items/show';
 import type { Player } from './player';
 
@@ -45,6 +45,10 @@ export class Game {
   private current: Item | null = null;
   private chain = 0;
   private visited = new Set<string>();
+  /** Desde el dron no se coloca nada, pero se enciende a cualquier distancia. */
+  remote = false;
+  /** Vecino que el jugador tiene enfrente, y cómo saludarlo. */
+  neighbor: () => { name: string; greet: () => void } | null = () => null;
   readonly hands: Hands;
 
   constructor(
@@ -85,6 +89,7 @@ export class Game {
   // --- Acciones del jugador ---
 
   place() {
+    if (this.remote) return this.hud.toast('Regresa con P para colocar pirotecnia');
     if (this.selected === 'bengala') {
       if (this.hands.lightSparkler()) this.show.audio.play('click', this.show.eye, { gain: 0.5 });
       return;
@@ -100,7 +105,7 @@ export class Game {
 
   /** Enciende en la mano; la mecha ya corre. */
   grab() {
-    if (this.carried) return;
+    if (this.carried || this.remote) return;
     if (!THROWABLE.includes(this.selected)) return this.hud.toast('Solo se avientan el petardo, el buscapiés y la paloma');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
     const item = new Item(this.nextId++, this.selected, this.hands.grip().p, 0, this.show);
@@ -168,6 +173,8 @@ export class Game {
   }
 
   hold(on: boolean) {
+    // Con una mecha enfrente enciende; si no, saluda.
+    if (on && !this.target && !this.remote) this.neighbor()?.greet();
     this.holding = on;
     if (!on) this.held = 0;
   }
@@ -242,9 +249,10 @@ export class Game {
     this.aim();
     this.light(dt);
 
-    const reach = this.holding && this.target ? this.target.tip() : null;
+    const reach = !this.remote && this.holding && this.target ? this.target.tip() : null;
     this.player.crouch = !!reach;
-    this.hands.update(dt, reach, !!this.target, !!this.carried);
+    if (this.remote) this.hands.hide();
+    else this.hands.update(dt, reach, !!this.target, !!this.carried);
     if (this.carried) {
       const { p, q } = this.hands.grip();
       this.carried.carry(p, q);
@@ -255,7 +263,9 @@ export class Game {
     for (const i of [...this.items.values()]) {
       this.current = i;
       show.actor = i.owner;
+      const was = i.state;
       if (!i.update(dt)) this.drop(i);
+      else if (was === 'active' && i.state === 'idle') this.net.rearm(i.id);
     }
     this.current = null;
     show.actor = 'jugador';
@@ -268,7 +278,8 @@ export class Game {
     }
     this.player.extra = [...this.items.values()].flatMap((i) => {
       const { x, z } = i.group.position;
-      if (i.type === 'castillo') return [{ x0: x - 0.42, x1: x + 0.42, z0: z - 0.42, z1: z + 0.42 }];
+      const wide = BULK[i.type];
+      if (wide) return [{ x0: x - wide, x1: x + wide, z0: z - wide, z1: z + wide }];
       const post = POST_X[i.type];
       if (!post) return [];
       return [-post, post].map((s) => {
@@ -284,17 +295,17 @@ export class Game {
     const eye = this.camera.position;
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     this.target = null;
-    let best = 0.8;
+    let best = this.remote ? 0.93 : 0.8;
     for (const i of this.items.values()) {
       if (i.state !== 'idle') continue;
       const tip = i.tip();
-      if (Math.hypot(tip.x - this.player.pos.x, tip.z - this.player.pos.z) > REACH) continue;
+      if (!this.remote && Math.hypot(tip.x - this.player.pos.x, tip.z - this.player.pos.z) > REACH) continue;
       const dot = tip.sub(eye).normalize().dot(dir);
       if (dot > best) { best = dot; this.target = i; }
     }
 
     this.spot = null;
-    if (dir.y < -0.06) {
+    if (dir.y < -0.06 && !this.remote) {
       const far = Math.min((eye.y - 0.05) / -dir.y, 60);
       const flat = Math.hypot(dir.x, dir.z) * far;
       const k = far * Math.min(1, (PLACE_REACH + SPECS[this.selected].room) / Math.max(flat, 0.001));
@@ -320,7 +331,9 @@ export class Game {
     if (this.target) {
       this.marker.position.copy(this.target.tip());
       this.marker.quaternion.copy(this.camera.quaternion);
-      this.marker.scale.setScalar(1 + 0.12 * Math.sin(this.show.now * 6));
+      // De lejos crece, para que se siga viendo desde el dron.
+      const size = Math.max(1, this.target.tip().distanceTo(eye) / 5);
+      this.marker.scale.setScalar(size * (1 + 0.12 * Math.sin(this.show.now * 6)));
     }
 
     if (this.linkFrom && this.linkFrom.state !== 'idle') this.linkFrom = null;
@@ -371,6 +384,12 @@ export class Game {
   private updateHint() {
     const key = (k: string) => `<kbd>${k}</kbd>`;
     const t = this.target;
+    if (this.remote) {
+      return this.hud.hint(
+        t ? `Mantén ${key('E')} para encender a distancia: ${t.spec.name}` : `${key('W')} avanza hacia donde miras · ${key('Espacio')} sube · ${key('Q')} baja · ${key('P')} regresa`,
+        this.held / HOLD,
+      );
+    }
     if (this.carried) return this.hud.hint(`Suelta ${key('F')} para aventarlo`);
     if (this.linkFrom) {
       return this.hud.hint(t && t !== this.linkFrom
@@ -383,6 +402,8 @@ export class Game {
         this.held / HOLD,
       );
     }
+    const who = this.neighbor();
+    if (who) return this.hud.hint(`${key('E')} saluda a ${who.name}`);
     if (this.selected === 'bengala') {
       return this.hud.hint(this.hands.sparkling ? 'También enciende mechas: acércala a una' : `${key('Clic')} enciende la bengala`);
     }

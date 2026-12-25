@@ -9,6 +9,7 @@ import { Audio } from './engine/audio';
 import { Lights } from './engine/lights';
 import { Smoke } from './engine/smoke';
 import { Sparks } from './engine/sparks';
+import { Drone } from './drone';
 import { Game } from './game';
 import { TYPES } from './items/models';
 import { Show } from './items/show';
@@ -56,12 +57,23 @@ function boot() {
   const game = new Game(scene, camera, show, player, ui);
   crowd.lend = (type, x, z) => game.lend(type, x, z);
   crowd.vacant = (x, z, room) => game.vacant(x, z, room);
+  game.neighbor = () => {
+    const n = crowd.facing();
+    return n && { name: n.who.name, greet: () => crowd.greet(n) };
+  };
+  const drone = new Drone(camera, player, show, scene);
+  const land = () => {
+    drone.land();
+    game.remote = false;
+    ui.drone(null);
+  };
   const newYear = new NewYear(show, crowd, game, ui);
 
   // --- Lugares ---
   const built = new Map<PlaceId, Place>();
   let place!: Place;
   const enter = (id: PlaceId) => {
+    land();
     if (place) {
       game.clear();
       newYear.stop();
@@ -73,6 +85,7 @@ function boot() {
     if (!next) built.set(id, (next = PLACES[id].create()));
     place = next;
     scene.add(place.group);
+    sky.uniforms.uShore.value = place.sea === null ? 0 : 1;
     show.enter(place);
     player.enter(place);
     weather.enter(place);
@@ -218,6 +231,18 @@ function boot() {
     if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
     if (e.repeat) return;
     if (e.code === 'KeyE') game.hold(true);
+    else if (e.code === 'KeyP') {
+      if (drone.flying) land();
+      else {
+        game.release();
+        game.hands.dropSparkler();
+        player.releaseKeys();
+        drone.takeOff();
+        game.remote = true;
+        crowd.spotDrone();
+      }
+    }
+    else if (drone.flying && /^(Space|KeyQ)$/.test(e.code)) player.key(e.code, true);
     else if (e.code === 'Space') player.jump();
     else if (e.code === 'KeyF') game.grab();
     else if (e.code === 'KeyQ') game.link();
@@ -257,10 +282,10 @@ function boot() {
   addEventListener('mousemove', (e) => {
     if (mode !== 'play') return;
     const s = +ui.sense.value * 0.0021;
-    if (document.pointerLockElement === canvas) player.look(e.movementX * s, e.movementY * s);
+    if (document.pointerLockElement === canvas) (drone.flying ? drone : player).look(e.movementX * s, e.movementY * s);
     else if (drag && down) {
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) down.moved = true;
-      if (down.moved) player.look(e.movementX * s * 1.6, e.movementY * s * 1.6);
+      if (down.moved) (drone.flying ? drone : player).look(e.movementX * s * 1.6, e.movementY * s * 1.6);
     }
   });
 
@@ -275,9 +300,14 @@ function boot() {
         camera.position.set(c.x, c.y, c.z);
         camera.rotation.set(c.pitch + Math.sin(show.now * 0.13) * 0.02, c.yaw + Math.sin(show.now * 0.09) * 0.05, 0, 'YXZ');
         game.demo();
+      } else if (drone.flying) {
+        drone.update(dt);
+        ui.drone(drone.height);
       } else player.update(dt, show.now);
       camera.updateMatrixWorld();
       show.eye.copy(camera.position);
+      if (mode === 'cover') show.body.copy(camera.position);
+      else show.body.set(player.pos.x, player.ground, player.pos.z);
       camera.getWorldDirection(forward);
       show.gaze.copy(forward);
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -290,7 +320,7 @@ function boot() {
       }
       crowd.busy = mode !== 'play' || newYear.celebrating;
       place.tick?.(show, dt);
-      crowd.update(dt, game.threats(), camera.position);
+      crowd.update(dt, game.threats());
       lights.update(show.now, camera.position);
       // Como el ojo: se cierra rápido ante mucha luz y se abre despacio.
       const exposure = 1.15 / (1 + Math.min(6, Math.max(0, lights.glare - 2.4)) * 0.24);
@@ -326,7 +356,7 @@ function boot() {
 
   if (import.meta.env.DEV) {
     void import('./dev').then((m) => m.installDev({
-      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, place: () => place, quality: () => STEPS[step],
+      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, place: () => place, quality: () => STEPS[step],
       setMode: (m2: typeof mode) => { mode = m2; ui.showMenu(m2 !== 'play', false); },
     }));
   }

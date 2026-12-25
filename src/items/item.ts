@@ -8,6 +8,7 @@ import { buscapies, cascada, trompo } from './ground';
 import { buildModel, rocketBody, SPECS, type ItemType } from './models';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
+import { barril, bomba, loadShell } from './big';
 import { bote, cantoya, pinata, torito } from './toys';
 
 const FUSE_STEPS = 24;
@@ -20,7 +21,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   petardo: (it) => bang(it, 1),
   paloma: (it) => bang(it, 2.6),
   bengala: (it) => it.spend(),
-  volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito,
+  volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito, barril, bomba,
 };
 
 /** Chisporroteo de una mecha encendida en `p`. */
@@ -62,6 +63,8 @@ export class Item {
   /** Lo que el efecto hace en cada cuadro y lo que hay que apagar si se interrumpe. */
   effect: ((t: number, dt: number) => void) | null = null;
   stopEffect: (() => void) | null = null;
+  /** Movimiento mientras espera a que lo enciendan. */
+  arrive: (() => void) | null = null;
   private curve: THREE.QuadraticBezierCurve3;
   private fuse: THREE.Mesh;
   private since = 0;
@@ -81,6 +84,7 @@ export class Item {
     this.fuse = new THREE.Mesh(new THREE.TubeGeometry(this.curve, FUSE_STEPS, 0.0045, 6), fuseMaterial);
     this.group.add(this.fuse);
     this.group.updateMatrixWorld(true);
+    if (type === 'bomba') loadShell(this);
   }
 
   get spec() { return SPECS[this.type]; }
@@ -117,6 +121,7 @@ export class Item {
   /** Devuelve false cuando ya hay que retirarlo. */
   update(dt: number): boolean {
     if (this.gone) return false;
+    this.arrive?.();
     const t = this.show.now - this.since;
     if (this.state === 'fuse') {
       if (this.body) {
@@ -186,6 +191,15 @@ export class Item {
     this.show.lifted(this, false);
     this.fuse.geometry.dispose();
     this.group.removeFromParent();
+  }
+
+  /** Queda listo para encenderse de nuevo. */
+  reload() {
+    this.effect = null;
+    this.state = 'idle';
+    this.fuse.visible = true;
+    this.fuse.geometry.setDrawRange(0, Infinity);
+    loadShell(this);
   }
 
   spend() {

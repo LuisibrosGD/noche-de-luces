@@ -456,6 +456,7 @@ export class Kit {
 
 
     this.buildHang();
+    if (place.town) group.add(place.town.group);
     return {
       ...place, group, solids: this.solids, obstacles: this.obstacles,
       update(time, scale) {

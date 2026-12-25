@@ -4,6 +4,7 @@ import { FAIRY } from './fairyLights';
 import { Kit, T, V } from './kit';
 import type { Place } from './place';
 import { cobble } from './textures';
+import { createTown } from './town';
 
 const SIDE = 19;
 const BACK = 22;
@@ -254,6 +255,7 @@ export function createPlaza(): Place {
   );
   return k.finish({
     id: 'plaza',
+    town: createTown(51, [{ x0: -28.5, x1: 28.5, z0: FRONT - 19, z1: BACK + 10 }]),
     cars: [],
     height: (x) => (Math.abs(x) > SIDE ? 0.12 : 0),
     spawn: { x: 0.5, z: 11, yaw: 0 },

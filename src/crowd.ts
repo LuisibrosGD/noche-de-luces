@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec } from './core/ballistics';
+import { cast, linesOf, Patience, type Character, type Moment } from './core/characters';
 import { alarmed, pushAway, reactionTo, type Threat } from './core/crowdRules';
 import { soundDelay } from './core/hearing';
 import { seeded } from './core/random';
@@ -8,15 +9,16 @@ import { any, C, mul, rnd } from './items/palette';
 import { randomKind, type Show } from './items/show';
 import { createDog, createPerson, type DogFigure, type Figure } from './world/people';
 import type { ItemType } from './items/models';
+import { LOOKS } from './world/looks';
 import type { Place, PlaceId } from './world/place';
 
-const PRAISE = ['¡Wow!', '¡Qué bonito!', '¡Otra, otra!', '¡Mira, mira!', '¡Bravo!', '¡Uuuh!', '¡Ese estuvo bueno!'];
 const GREET = ['¡Feliz Año!', '¡Salud!', '¡Un abrazo!', '¡Año nuevo!'];
-const REPLY = ['¡Ahí les va!', '¡Ahora nosotros!', '¡Va la nuestra!', '¡Háganse para atrás!'];
+const DRONE = ['¡Un dron, un dron!', '¡Mírenlo, allá va!', '¡Aquí abajo, saluda!'];
 /** Lo que prenden los vecinos; lo repetido sale más. */
-const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta'];
+const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba'];
 const SPARKLER = 24;
-const SCARED = ['¡Cuidado!', '¡Ay!', '¡Qué susto!', '¡Avisa!', '¡Mis oídos!'];
+/** Lo que presume el tío: solo cosas grandes. */
+const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'barril', 'torta', 'cohete'];
 
 /** Algo encendido: dónde está, a qué altura mirarlo y qué tan lejos conviene estar. */
 type Burning = Threat & { y: number };
@@ -31,7 +33,16 @@ class Neighbor {
   private stride = 0;
   private speed = 0;
   private open = 0;
-  private pose = [0, 0, 0, 0, 0, 0]; // brazos arriba, tapar oídos, aplaudir, abrazo, agacharse, bengala
+  // brazos arriba, tapar oídos, aplaudir, abrazo, agacharse, bengala, regañar, grabar, saludar
+  private pose = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  /** Hasta cuándo va tras el jugador para regañarlo, y hasta cuándo saluda o graba. */
+  scolding = 0;
+  waving = 0;
+  filming = 0;
+  /** Ya llegó junto al jugador. */
+  arrived = false;
+  private following = true;
+  private phone: THREE.Object3D | undefined;
   /** Encargo: ir a un lugar y, si es para encender, agacharse un momento. */
   errand: { x: number; z: number; until: number; light?: () => void; crouch?: number } | null = null;
   /** Hasta cuándo le dura la bengala en la mano. */
@@ -47,7 +58,10 @@ class Neighbor {
   readonly x0: number;
   readonly z0: number;
 
-  constructor(readonly fig: Figure, x: number, z: number, readonly kid: boolean) {
+  get kid() { return this.who.kid; }
+
+  constructor(readonly fig: Figure, x: number, z: number, readonly who: Character) {
+    this.phone = fig.root.getObjectByName('celular');
     this.x0 = x;
     this.z0 = z;
     fig.root.position.set(x, 0.15, z);
@@ -58,9 +72,12 @@ class Neighbor {
 
   watch(p: Vec, until: number) { this.look = { x: p.x, y: p.y, z: p.z, until }; }
 
-  update(dt: number, now: number, street: Place, threats: Burning[], me: THREE.Vector3) {
+  /** `me` es donde está parado el jugador y `eye`, a dónde mirarlo: puede ser el dron. */
+  update(dt: number, now: number, street: Place, dangers: Burning[], me: THREE.Vector3, eye: THREE.Vector3, gaze: THREE.Vector3) {
     const ease = (v: number) => 1 - Math.exp(-dt * v);
     const p = this.pos;
+    const { temper } = this.who;
+    const threats = temper === 'miedo' ? dangers.map((t) => ({ ...t, r: t.r * 1.5 })) : dangers;
     this.cheer = Math.max(0, this.cheer - dt);
     this.fright = Math.max(0, this.fright - dt);
 
@@ -84,12 +101,26 @@ class Neighbor {
       const pal = this.hug;
       // En el abrazo cada quien camina hasta quedar frente a frente.
       const beside = pal && { x: (p.x + pal.pos.x) / 2 + (p.x > pal.pos.x || (p.x === pal.pos.x && p.z > pal.pos.z) ? 0.25 : -0.25), z: (p.z + pal.pos.z) / 2 };
-      const to = beside ?? this.errand ?? this.stroll ?? { x: this.x0, z: this.z0 };
-      const sent = !!beside || !!this.errand;
+      // Quien regaña y quien se pega al jugador caminan hacia él y se detienen a un paso.
+      const gap = Math.hypot(me.x - p.x, me.z - p.z);
+      const hunting = this.scolding > now;
+      this.arrived = hunting && gap < 2;
+      if (temper === 'pegado' && gap > 3.6) this.following = true;
+      let chase: { x: number; z: number } | null = null;
+      if (hunting) chase = gap > 1.55 ? { x: me.x - ((me.x - p.x) / gap) * 1.5, z: me.z - ((me.z - p.z) / gap) * 1.5 } : { x: p.x, z: p.z };
+      else if (temper === 'pegado' && !this.errand && gap < 45) {
+        // Se pone a un lado, nunca enfrente, y ahí se queda hasta que el jugador se aleja.
+        const f = Math.hypot(gaze.x, gaze.z) || 1, gx = gaze.x / f, gz = gaze.z / f;
+        const side = (p.x - me.x) * -gz + (p.z - me.z) * gx < 0 ? -1 : 1;
+        chase = this.following ? { x: me.x + gx * 0.7 - gz * 1.9 * side, z: me.z + gz * 0.7 + gx * 1.9 * side } : { x: p.x, z: p.z };
+        if (Math.hypot(chase.x - p.x, chase.z - p.z) < 0.35) this.following = false;
+      }
+      const to = beside ?? chase ?? this.errand ?? this.stroll ?? { x: this.x0, z: this.z0 };
+      const sent = !!beside || !!chase || !!this.errand;
       const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
       // Al volver no se mete de nuevo donde algo sigue encendido.
       const safe = !threats.some((t) => Math.hypot(p.x + (dx / d) * 0.7 - t.x, p.z + (dz / d) * 0.7 - t.z) < t.r + 0.5);
-      const e = beside ? null : this.errand;
+      const e = beside || chase ? null : this.errand;
       if (e && d < 0.4) {
         kneel = 1;
         e.crouch = (e.crouch ?? (e.light ? 1.5 : 5)) - dt;
@@ -98,7 +129,7 @@ class Neighbor {
           e.light?.();
         }
       } else if (d > (beside ? 0.06 : 0.15) && (safe || sent) && (this.cheer <= 0 || sent)) {
-        const s = Math.min((this.kid ? 1.7 : 1.1) * (sent ? 1.7 : 1), d * 2 + (sent ? 0.4 : 0)) / d;
+        const s = Math.min((this.kid ? 1.7 : 1.1) * (sent ? (chase && d > 3 ? 2.6 : 1.7) : 1), d * 2 + (sent ? 0.4 : 0)) / d;
         vx = dx * s;
         vz = dz * s;
       }
@@ -119,7 +150,7 @@ class Neighbor {
     const eyes = 1.55 * this.fig.size;
     const near = (t: Burning) => Math.hypot(t.x - p.x, t.z - p.z) / t.r;
     const fire = threats.reduce<Burning | null>((a, t) => (!a || near(t) < near(a) ? t : a), null);
-    const at = this.hug ? { x: this.hug.pos.x, y: 1.45, z: this.hug.pos.z } : this.look ?? fire ?? { x: me.x, y: 1.5, z: me.z };
+    const at = this.hug ? { x: this.hug.pos.x, y: 1.45, z: this.hug.pos.z } : this.scolding > now || this.waving > now ? { x: me.x, y: me.y + 1.5, z: me.z } : this.look ?? fire ?? { x: eye.x, y: eye.y, z: eye.z };
     const dx = at.x - p.x, dz = at.z - p.z;
     const walking = this.speed > 0.5;
     const facing = walking ? Math.atan2(vx, vz) : Math.atan2(dx, dz);
@@ -133,27 +164,42 @@ class Neighbor {
     const swing = Math.min(1, this.speed / 2.2);
     legs.forEach((l, i) => { l.rotation.x = Math.sin(this.stride + i * Math.PI) * 0.75 * swing; });
 
-    const scared = this.fright > 0 ? 1 : 0;
+    // La miedosa se tapa los oídos desde que ve una mecha encendida.
+    const wary = temper === 'miedo' && !walking && threats.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < t.r * 1.8);
+    const scared = this.fright > 0 || wary ? 1 : 0;
     const hug = this.hug && !walking && !scared ? 1 : 0;
     const wave_ = this.sparkler > now && !scared && !kneel ? 1 : 0;
-    const happy = this.cheer > 0 && !scared && !walking && !hug && !kneel && !wave_ ? 1 : 0;
-    const want = [happy && !this.claps ? 1 : 0, scared, happy && this.claps ? 1 : 0, hug, kneel && !scared ? 1 : 0, wave_];
+    const calm = !scared && !walking && !hug && !kneel;
+    const scold = calm && this.scolding > now && this.arrived ? 1 : 0;
+    const film = calm && !scold && this.filming > now ? 1 : 0;
+    const greet = calm && !scold && !film && !wave_ && this.waving > now ? 1 : 0;
+    const happy = this.cheer > 0 && calm && !wave_ && !scold && !film && !greet ? 1 : 0;
+    const want = [happy && !this.claps ? 1 : 0, scared, happy && this.claps ? 1 : 0, hug, kneel && !scared ? 1 : 0, wave_, scold, film, greet];
     this.pose.forEach((v, i) => { this.pose[i] = v + (want[i] - v) * ease(scared ? 14 : 7); });
-    const [up, ears, clap, arms_, low, lit] = this.pose;
-    const rest = Math.max(0, 1 - up - ears - clap - arms_ - low);
+    const [up, ears, clap, arms_, low, lit, nag, tape, hi] = this.pose;
+    if (this.phone) this.phone.visible = tape > 0.3;
+    const idle = Math.max(0, 1 - up - ears - clap - arms_ - low);
     const beat = Math.sin(now * 17 + this.phase);
     const wave = Math.sin(now * 7 + this.phase);
     // La mano de la bengala dibuja círculos en el aire.
     const loop = now * 6.5 + this.phase;
     for (const a of arms) {
       const wand = a.side > 0 ? lit : 0;
+      const right = a.side > 0 ? 1 : 0;
+      const rest = Math.max(0, idle - nag - (tape + hi) * right);
+      const wag = Math.sin(now * 15 + this.phase);
       const walk = Math.sin(this.stride + (a.side > 0 ? 0 : Math.PI)) * 0.7 * swing;
       a.shoulder.rotation.set(
-        (walk + Math.sin(now * 1.1 + this.phase) * 0.04) * rest - 2.75 * up - 2.1 * ears - 1.05 * clap - 1.35 * arms_ - 0.75 * low + wand * (-1.75 + 0.3 * Math.sin(loop)),
-        a.side * (-0.35 * clap - 0.5 * arms_),
-        a.side * (0.1 * rest + (0.35 + 0.16 * wave) * up + 0.14 * ears) - a.side * (0.16 + 0.13 * beat) * clap + wand * (0.25 + 0.3 * Math.cos(loop)),
+        (walk + Math.sin(now * 1.1 + this.phase) * 0.04) * rest - 2.75 * up - 2.1 * ears - 1.05 * clap - 1.35 * arms_ - 0.75 * low + wand * (-1.75 + 0.3 * Math.sin(loop))
+          - 1.15 * nag * right + 0.25 * nag * (1 - right) + (-1.5 + this.pitch * 0.9) * tape * right,
+        a.side * (-0.35 * clap - 0.5 * arms_ - 0.25 * tape * right),
+        a.side * (0.1 * rest + (0.35 + 0.16 * wave) * up + 0.14 * ears) - a.side * (0.16 + 0.13 * beat) * clap + wand * (0.25 + 0.3 * Math.cos(loop))
+          + 0.85 * nag * (1 - right) * a.side + hi * right * (2.35 + 0.22 * Math.sin(now * 9)),
       );
-      a.elbow.rotation.set((-0.22 - 0.5 * swing) * rest - 0.3 * up - 2.15 * ears - 0.75 * clap - 0.45 * arms_ - 0.3 * low, 0, 0);
+      a.elbow.rotation.set((-0.22 - 0.5 * swing) * rest - 0.3 * up - 2.15 * ears - 0.75 * clap - 0.45 * arms_ - 0.3 * low - 1.2 * nag * right - 0.25 * tape * right,
+        0,
+        -a.side * 1.75 * nag * (1 - right) + 0.28 * wag * nag * right + 0.35 * hi * right * Math.sin(now * 9),
+      );
     }
     const hop = happy && this.kid ? Math.abs(Math.sin(now * 6 + this.phase)) * 0.2 : 0;
     const crouch = ears * 0.09;
@@ -170,9 +216,15 @@ class Neighbor {
     smile.visible = this.open < 0.24;
     mouth.visible = !smile.visible;
     mouth.scale.set(1.1 - this.open * 0.35, 0.12 + this.open * 0.85, 1);
+    if (nag > 0.3) {
+      // Enojada: habla sin parar y con el ceño fruncido.
+      smile.visible = false;
+      mouth.visible = true;
+      mouth.scale.set(0.9, 0.3 + 0.35 * Math.abs(Math.sin(now * 11)), 1);
+    }
     brows.forEach((b, i) => {
       b.position.y = 0.205 + this.open * 0.018;
-      b.rotation.z = (i ? -1 : 1) * ears * 0.5;
+      b.rotation.z = (i ? -1 : 1) * (ears * 0.5 - nag * 0.55);
     });
   }
 
@@ -258,11 +310,11 @@ class Shout {
 
   constructor() {
     this.canvas.width = 512;
-    this.canvas.height = 112;
+    this.canvas.height = 150;
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, transparent: true, depthWrite: false, toneMapped: false }));
-    this.sprite.scale.set(1.28, 0.28, 1);
+    this.sprite.scale.set(1.28, 0.375, 1);
     this.sprite.renderOrder = 40;
     this.sprite.visible = false;
   }
@@ -272,27 +324,35 @@ class Shout {
 
   say(n: Neighbor, text: string, now: number) {
     const g = this.canvas.getContext('2d')!;
-    g.clearRect(0, 0, 512, 112);
-    g.font = '700 46px "Segoe UI", system-ui, sans-serif';
-    const w = Math.min(500, g.measureText(text).width + 50);
+    const NAME = '600 30px "Segoe UI", system-ui, sans-serif', TEXT = '700 44px "Segoe UI", system-ui, sans-serif';
+    const { name } = n.who;
+    g.clearRect(0, 0, 512, 150);
+    g.font = NAME;
+    const tag = g.measureText(name).width;
+    g.font = TEXT;
+    const w = Math.min(508, Math.max(g.measureText(text).width, tag) + 50);
     g.fillStyle = 'rgba(11,13,26,.8)';
     g.beginPath();
-    g.roundRect(256 - w / 2, 16, w, 80, 24);
+    g.roundRect(256 - w / 2, 12, w, 122, 24);
     g.fill();
-    g.fillStyle = '#fff3df';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, 256, 58, 460);
+    g.fillStyle = '#fff3df';
+    g.fillText(text, 256, 95, 468);
+    g.font = NAME;
+    g.fillStyle = '#ffc65c';
+    g.fillText(name, 256, 43);
     this.texture.needsUpdate = true;
     this.who = n;
-    this.until = now + 1.7;
+    // Las frases largas duran lo que se tarda en leerlas.
+    this.until = now + Math.max(1.8, text.length * 0.095);
     this.sprite.visible = true;
   }
 
   update(now: number) {
     if (!this.who) return;
     const p = this.who.pos;
-    this.sprite.position.set(p.x, p.y + 1.95 * this.who.fig.size + 0.14, p.z);
+    this.sprite.position.set(p.x, p.y + 1.95 * this.who.fig.size + 0.2, p.z);
     if (now > this.until) this.sprite.visible = false;
   }
 }
@@ -308,6 +368,8 @@ export class Crowd {
   private nextErrand = 0;
   private nextSparkler = 0;
   private nextReply = 0;
+  private nextAside = 0;
+  private patience = new Patience();
   private replying = false;
   private alarms: { x: number; z: number; until: number; quiet: number; loop: LoopHandle | null }[] = [];
   /** Si los vecinos también encienden, y si es momento de que lo hagan. */
@@ -335,7 +397,8 @@ export class Crowd {
     let b = this.built.get(place.id);
     if (!b) {
       const r = seeded(77 + place.id.length * 13);
-      const people = place.homes.map(([x, z, kid], i) => new Neighbor(createPerson(r, kid, i), x, z, kid));
+      const who = cast(place.homes, place.spawn);
+      const people = place.homes.map(([x, z, kid], i) => new Neighbor(createPerson(r, kid, i, LOOKS[who[i].temper]), x, z, who[i]));
       const dogs = place.dogs.map(([x, z]) => new Dog(createDog(r), x, z));
       const group = new THREE.Group();
       group.add(...people.map((p) => p.fig.root), ...dogs.map((d) => d.fig.root));
@@ -343,11 +406,69 @@ export class Crowd {
     }
     ({ group: this.group, people: this.people, dogs: this.dogs } = b);
     this.scene.add(this.group);
-    for (const n of this.people) { n.errand = null; n.hug = null; n.sparkler = 0; }
+    for (const n of this.people) { n.errand = null; n.hug = null; n.sparkler = n.scolding = n.waving = n.filming = 0; }
     for (const s of this.shouts) s.sprite.visible = false;
     this.alarms = place.cars.map((c) => ({ ...c, until: 0, quiet: 0, loop: null }));
     this.nextErrand = this.show.now + rnd(12, 22);
     this.nextSparkler = this.show.now + rnd(5, 12);
+    this.nextAside = this.show.now + rnd(6, 10);
+  }
+
+  private find(temper: Character['temper']) { return this.people.find((n) => n.who.temper === temper); }
+
+  /** A quién tiene el jugador enfrente y a distancia de plática. */
+  facing(): Neighbor | null {
+    const { body, gaze } = this.show;
+    let best: Neighbor | null = null, top = 0.86;
+    for (const n of this.people) {
+      const dx = n.pos.x - body.x, dz = n.pos.z - body.z, d = Math.hypot(dx, dz);
+      if (d > 3.4 || n.fright > 0) continue;
+      const dot = (dx * gaze.x + dz * gaze.z) / (d * Math.hypot(gaze.x, gaze.z) || 1);
+      if (dot > top) { top = dot; best = n; }
+    }
+    return best;
+  }
+
+  greet(n: Neighbor) {
+    n.waving = this.show.now + 2.2;
+    this.speak(n, 'saludo');
+  }
+
+  /** Despegó el dron. */
+  spotDrone() {
+    const kids = this.people.filter((n) => n.kid);
+    const n = this.find('pegado') ?? any(kids.length ? kids : this.people);
+    n.cheer = 3;
+    this.say(n, DRONE);
+  }
+
+  /** De vez en cuando alguien con carácter suelta algo suyo sin que le pregunten. */
+  private aside() {
+    const { show } = this;
+    if (show.now < this.nextAside || this.busy) return;
+    this.nextAside = show.now + rnd(9, 20);
+    const near = this.people.filter((n) => (n.who.temper === 'pegado' || n.who.temper === 'sordo') && n.pos.distanceTo(show.body) < 9);
+    if (near.length) this.speak(any(near), 'caracter');
+  }
+
+  /** Doña Chelo pierde la paciencia: va hasta el jugador y lo regaña. */
+  private scold() {
+    const { show } = this;
+    const n = this.find('reganona');
+    if (!n || this.busy || n.hug || n.scolding > show.now || n.pos.distanceTo(show.body) > 28) return;
+    n.scolding = show.now + 14;
+    n.arrived = false;
+    let said = 0;
+    const talk = () => {
+      if (n.scolding < show.now) return;
+      if (n.arrived && n.fright <= 0) {
+        // Ya junto al jugador: dos regaños y se regresa.
+        if (said++ === 0) n.scolding = show.now + 5.6;
+        this.speak(n, 'caracter', true);
+        if (said < 2) show.timeline.at(show.now + 2.9, talk);
+      } else show.timeline.at(show.now + 0.25, talk);
+    };
+    show.timeline.at(show.now + 1.6, talk);
   }
 
   /** Todos a coro: el número de la cuenta regresiva. */
@@ -400,7 +521,7 @@ export class Crowd {
     this.nextReply = show.now + rnd(9, 20);
     const a = rnd(-0.8, 0.8) + Math.atan2(show.gaze.x, show.gaze.z), d = rnd(60, 85);
     const x = show.eye.x + Math.sin(a) * d, z = show.eye.z + Math.cos(a) * d;
-    show.timeline.at(show.now + rnd(2.2, 3.6), () => this.say(any(this.people), REPLY));
+    show.timeline.at(show.now + rnd(2.2, 3.6), () => this.speak(any(this.people), 'enciende'));
     for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) {
       const at = show.now + rnd(3, 4) + i * rnd(0.6, 1.1), px = x + rnd(-14, 14), top = d * rnd(0.55, 0.8), T = 1.6;
       // Estela que sube por detrás de las casas: v0 sale de despejar la misma fórmula de las chispas, sin rozamiento.
@@ -430,21 +551,33 @@ export class Crowd {
     }
     if (now < this.nextErrand || this.busy) return;
     this.nextErrand = now + rnd(16, 34);
-    const open = place.spots.filter(([x, z]) => this.vacant(x, z, 1) && Math.hypot(x - show.eye.x, z - show.eye.z) > 3.2);
+    const open = place.spots.filter(([x, z]) => this.vacant(x, z, 1) && Math.hypot(x - show.body.x, z - show.body.z) > 3.2);
     if (!open.length) return;
     const [x, z] = any(open);
-    const walkers = this.people.filter((n) => !n.kid && !n.errand && !n.hug && n.fright <= 0)
-      .map((n) => ({ n, d: Math.hypot(n.pos.x - x, n.pos.z - z) })).filter((w) => w.d < 11).sort((a, b) => a.d - b.d);
+    const walkers = this.people.filter((n) => !n.kid && !n.errand && !n.hug && n.fright <= 0 && n.scolding < now && !['sordo', 'miedo', 'graba'].includes(n.who.temper))
+      // Al tío Beto le gana el gusto: va aunque quede más lejos que los demás.
+      .map((n) => ({ n, d: Math.hypot(n.pos.x - x, n.pos.z - z) - (n.who.temper === 'presumido' ? 7 : 0) })).filter((w) => w.d < 11).sort((a, b) => a.d - b.d);
     if (!walkers.length) return;
     const { n } = walkers[0];
-    const type = any(THEIRS);
-    n.errand = { x: x + 0.5 * Math.sign(n.pos.x - x || 1), z, until: now + 16, light: () => { if (this.vacant(x, z, 0.6)) this.lend(type, x, z); } };
-    if (Math.random() < 0.5) this.say(n, REPLY);
+    const proud = n.who.temper === 'presumido';
+    const type = any(proud ? SHOWOFF : THEIRS);
+    n.errand = {
+      x: x + 0.7 * Math.sign(n.pos.x - x || 1), z, until: now + 16, light: () => {
+        if (!this.vacant(x, z, 0.6)) return;
+        this.lend(type, x, z);
+        if (proud) show.timeline.at(show.now + 10, () => this.speak(n, 'caracter'));
+      },
+    };
+    if (proud || Math.random() < 0.5) this.speak(n, 'enciende');
   }
 
-  private say(n: Neighbor, list: string[]) {
-    const s = this.shouts.find((x) => !x.busy);
-    if (s && !this.shouts.some((x) => x.speaks(n))) s.say(n, any(list), this.show.now);
+  /** Dice algo suyo para ese momento. `first` le quita el turno a otro si todos hablan. */
+  private speak(n: Neighbor, m: Moment, first = false) { this.say(n, linesOf(n.who, m), first); }
+
+  private say(n: Neighbor, list: readonly string[], first = false) {
+    const mine = this.shouts.find((x) => x.speaks(n));
+    const s = first ? mine ?? this.shouts.find((x) => !x.busy) ?? this.shouts[0] : this.shouts.find((x) => !x.busy);
+    if (s && list.length && (first || !mine)) s.say(n, any(list), this.show.now);
   }
 
   /** Voz de grupo, desde donde está alguno de los vecinos. */
@@ -457,15 +590,18 @@ export class Crowd {
     for (const n of this.people) {
       show.timeline.at(show.now + rnd(0.1, 0.5), () => {
         n.watch(p, show.now + rnd(1.8, 3));
+        if (n.who.temper === 'graba') n.filming = show.now + 5;
         if (Math.random() < 0.3 + scale * 0.45) n.cheer = Math.max(n.cheer, rnd(1.2, 2.8));
       });
     }
     if (show.now < this.nextVoice) return;
     this.nextVoice = show.now + rnd(1.3, 2.6);
-    const lead = any(this.people);
+    // Los que tienen carácter hablan más seguido que los demás.
+    const stars = this.people.filter((n) => n.who.temper !== 'comun');
+    const lead = any(Math.random() < 0.6 ? stars : this.people);
     show.timeline.at(show.now + rnd(0.3, 0.6), () => {
       this.voice(scale > 0.8 ? 'ooh' : any(['ooh', 'cheer', 'clap'] as const), lead, 0.75);
-      if (Math.random() < 0.6) this.say(lead, PRAISE);
+      if (Math.random() < 0.7) this.speak(lead, 'elogio');
     });
     if (scale > 0.8) show.timeline.at(show.now + rnd(1.4, 2), () => this.voice(any(['cheer', 'clap'] as const), any(this.people), 0.7));
   }
@@ -475,7 +611,10 @@ export class Crowd {
     const reach = (x: number, z: number) => Math.hypot(p.x - x, p.y - 1, p.z - z);
     const scared: Neighbor[] = [];
     for (const n of this.people) {
-      const d = reach(n.pos.x, n.pos.z);
+      const { temper } = n.who;
+      // Don Rafa ni se entera; a Lupita la asusta lo que a los demás no.
+      if (temper === 'sordo') continue;
+      const d = reach(n.pos.x, n.pos.z) * (temper === 'miedo' ? 0.6 : 1);
       if (reactionTo(d, power) === 'nada') continue;
       scared.push(n);
       show.timeline.at(show.now + soundDelay(d) + rnd(0.02, 0.12), () => {
@@ -491,14 +630,19 @@ export class Crowd {
       const n = any(scared);
       show.timeline.at(show.now + 0.12, () => {
         this.voice('gasp', n, 0.8);
-        this.say(n, SCARED);
+        this.speak(n, 'susto');
       });
     }
+    const deaf = this.find('sordo');
+    if (deaf && scared.length > 2 && Math.random() < 0.35) show.timeline.at(show.now + rnd(1, 1.8), () => this.speak(deaf, 'caracter'));
+    const nag = this.find('reganona');
+    // Solo se queja de lo que truena el jugador.
+    if (nag && show.actor === 'jugador' && this.patience.spend(power, reach(nag.pos.x, nag.pos.z), show.now)) this.scold();
     for (const d of this.dogs) {
       const { x, z } = d.fig.root.position;
       if (reactionTo(reach(x, z) * 0.55, power) !== 'susto') continue;
       d.startle();
-      if (show.actor === 'jugador') show.record('perro', Math.hypot(show.eye.x - x, show.eye.z - z));
+      if (show.actor === 'jugador') show.record('perro', Math.hypot(show.body.x - x, show.body.z - z));
     }
     for (const a of this.alarms) {
       if (show.now < a.quiet || !alarmed(reach(a.x, a.z), power)) continue;
@@ -509,11 +653,13 @@ export class Crowd {
     show.record('alarmas', this.alarms.filter((a) => a.loop).length);
   }
 
-  update(dt: number, threats: Burning[], me: THREE.Vector3) {
+  update(dt: number, threats: Burning[]) {
     const { show, place: street } = this;
+    const me = show.body;
     this.host();
+    this.aside();
     for (const n of this.people) {
-      n.update(dt, show.now, street, threats, me);
+      n.update(dt, show.now, street, threats, me, show.eye, show.gaze);
       n.glitter(dt, show);
     }
     for (const d of this.dogs) d.update(dt, show.now, show, street, threats, me);

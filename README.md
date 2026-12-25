@@ -12,22 +12,24 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 |---|---|
 | W A S D, Shift | Caminar, correr |
 | Espacio | Saltar |
-| 1 a 0, C, V, B, N, M, o la rueda | Elegir pirotecnia |
+| Rueda, o 1 a 0, C, V, B, N, M, G, H | Elegir pirotecnia |
 | Clic | Colocar en el suelo |
-| E (mantener) | Encender la mecha |
+| E (mantener) | Encender la mecha; frente a un vecino, saludarlo |
 | F (mantener y soltar) | Encender en la mano y aventar |
 | Clic derecho | Unir mechas para armar un show |
 | X, R | Quitar uno, limpiar todo |
+| P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera |
 | T | Ver los retos |
 
 ## Pirotecnia
 
-Petardo, bengala, volcán, cohete, candela romana, torta, buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes y torito.
+Petardo, bengala, volcán, cohete, candela romana, torta, buscapiés, trompo, paloma, cascada, castillo de feria, bote volador, globo de Cantoya, piñata con cohetes, torito, barril de cien cohetes y bomba de feria.
 
 ## Además
 
 - Clima despejado, con viento o con llovizna.
-- Vecinos que miran, se asustan y también encienden lo suyo.
+- Vecinos con nombre y carácter: Doña Chelo regaña, el Tío Beto presume, Toñito te sigue a todos lados.
+- Un dron para volar entre los estallidos y ver tu show y el pueblo desde arriba.
 - Cuenta regresiva de Año Nuevo con el reloj real, o adelantada desde el menú.
 - 12 retos opcionales.
 

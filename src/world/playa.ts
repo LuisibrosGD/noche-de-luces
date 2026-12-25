@@ -5,6 +5,7 @@ import { FAIRY } from './fairyLights';
 import { Kit, lamp, T, V } from './kit';
 import type { Place } from './place';
 import { sand } from './textures';
+import { createTown } from './town';
 
 export const SEA_Y = -0.16;
 /** Donde la arena empieza a bajar y donde la cubre el agua. */
@@ -198,6 +199,7 @@ export function createPlaya(): Place {
   let debt = 0;
   return k.finish({
     id: 'playa',
+    town: createTown(73, [{ x0: -45, x1: 45, z0: 0, z1: 34.5 }], { z0: 25.2 }, 0.9),
     cars: [],
     height: (_x, z) => depth(z),
     spawn: { x: 0.5, z: 7, yaw: 0 },

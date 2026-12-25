@@ -3,6 +3,7 @@ import type { Vec } from '../core/ballistics';
 import type { Obstacles } from '../core/obstacles';
 import type { SoundName } from '../engine/audio';
 import type { Show } from '../items/show';
+import type { Town } from './town';
 
 export interface Box { x0: number; x1: number; z0: number; z1: number }
 export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea';
@@ -13,6 +14,8 @@ export const PLACE_LIGHTS = 5;
 export interface Place {
   id: PlaceId;
   group: THREE.Group;
+  /** El pueblo de alrededor, que solo se enciende al volar el dron. */
+  town?: Town;
   /** Por dónde no pasan las personas. */
   solids: Box[];
   /** Contra qué chocan chispas, cohetes y objetos aventados. */

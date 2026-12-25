@@ -24,13 +24,15 @@ const LOOK: Record<ItemType, [string, string]> = {
   cantoya: ['Globo', icon('<path d="M11 24c-3-5-5-8-5-12a10 9 0 0 1 20 0c0 4-2 7-5 12z"/><path d="M11 24h10M16 29c-2-1.500-1-3 0-4.500 1 1.500 2 3 0 4.500zM12 23c-1.500-7-1-14 4-20 5 6 5.500 13 4 20"/>')],
   pinata: ['Piñata', icon('<circle cx="16" cy="17" r="5"/><path d="M16 12V5M13 13 6 9l4.500 6.500M19 13l7-4-4.500 6.500M11.500 19 5 24l8-2.500M20.500 19l6.500 5-8-2.500M14 21.500 16 29l2-7.500"/>')],
   torito: ['Torito', icon('<path d="M9 11c-4 0-6-3-5-7 1 3 3 4 6 4h12c3 0 5-1 6-4 1 4-1 7-5 7"/><path d="M9 9c0 8 2 13 7 19 5-6 7-11 7-19M13 14v0M19 14v0M13.500 23h5"/>')],
+  barril: ['Barril', icon('<path d="M9 14c-2 5-2 9 0 15h14c2-6 2-10 0-15zM7.800 19h16.400M7.800 25h16.400"/><path d="M11 14V8l1-2 1 2v6M15 14V5l1-2 1 2v9M19 14V8l1-2 1 2v6"/>')],
+  bomba: ['Bomba', icon('<path d="M12 15h8v13h-8zM7 28h18M12 22l-3 6M20 22l3 6"/><circle cx="16" cy="7" r="3.500"/><path d="M16 3.500c0-1.500 1-2 2.500-2M9 5 7 3.500M9 10l-2 1.500M23 5l2-1.500M23 10l2 1.500"/>')],
   torta: ['Torta', icon('<path d="M5 17h22v12H5zM5 22h22M9 17v-3M16 17v-3M23 17v-3M9 10 7 5M16 10V4M23 10l2-5"/>')],
 };
 
-/** Tecla de cada artículo. Ya están ocupadas para otra cosa W, A, S, D, E, F, Q, R, T y X. */
+/** Tecla de cada artículo. Ya están ocupadas para otra cosa W, A, S, D, E, F, P, Q, R, T y X. */
 export const KEYS: Record<ItemType, string> = {
   petardo: '1', bengala: '2', volcan: '3', cohete: '4', candela: '5', torta: '6', buscapies: '7', trompo: '8', paloma: '9', cascada: '0',
-  castillo: 'C', bote: 'V', cantoya: 'B', pinata: 'N', torito: 'M',
+  castillo: 'C', bote: 'V', cantoya: 'B', pinata: 'N', torito: 'M', barril: 'G', bomba: 'H',
 };
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -86,6 +88,15 @@ export class Ui implements Hud, Billboard {
     el('goals').innerHTML = `<strong>${count}</strong><ul class="goals">${rows}</ul>`;
     document.querySelector('#list summary')!.textContent = count;
     document.querySelector('#list ul')!.innerHTML = rows;
+  }
+
+  /** Altura del dron, o null cuando no vuela. */
+  drone(height: number | null) {
+    const d = el('drone');
+    d.hidden = height === null;
+    el('bar').classList.toggle('away', height !== null);
+    const text = `Dron a ${Math.round(height ?? 0)} m`;
+    if (d.textContent !== text) d.textContent = text;
   }
 
   toggleGoals() { el('goals').hidden = !el('goals').hidden; }

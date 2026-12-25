@@ -3,7 +3,7 @@ import { seeded } from '../core/random';
 import { createPerson } from '../world/people';
 import { canvasTexture } from '../world/textures';
 
-export const TYPES = ['petardo', 'bengala', 'volcan', 'cohete', 'candela', 'torta', 'buscapies', 'trompo', 'paloma', 'cascada', 'castillo', 'bote', 'cantoya', 'pinata', 'torito'] as const;
+export const TYPES = ['petardo', 'bengala', 'volcan', 'cohete', 'candela', 'torta', 'buscapies', 'trompo', 'paloma', 'cascada', 'castillo', 'bote', 'cantoya', 'pinata', 'torito', 'barril', 'bomba'] as const;
 export type ItemType = (typeof TYPES)[number];
 
 export interface Spec {
@@ -21,6 +21,9 @@ export interface Spec {
 
 /** Artículos con dos postes que estorban el paso, y a qué distancia del centro están. */
 export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata: 1.35 };
+
+/** Artículos grandes que no se atraviesan caminando, y su medio ancho. */
+export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, barril: 0.36, bomba: 0.16 };
 
 /** Lo que se puede encender en la mano y aventar. */
 export const THROWABLE: readonly ItemType[] = ['petardo', 'buscapies', 'paloma'];
@@ -41,6 +44,8 @@ export const SPECS: Record<ItemType, Spec> = {
   cantoya: { name: 'Globo de Cantoya', fuse: 1.4, fuseFrom: [0, 0.07, 0], fuseTo: [0.22, 0.05, 0.05], room: 0.36, scare: 0.9 },
   pinata: { name: 'Piñata con cohetes', fuse: 3.2, fuseFrom: [0, 1.5, 0], fuseTo: [0.04, 1.12, 0.06], room: 1.5, scare: 4 },
   torito: { name: 'Torito', fuse: 3, fuseFrom: [0, 1.45, -0.98], fuseTo: [0.05, 1.12, -1.05], room: 0.6, scare: 3.6 },
+  barril: { name: 'Barril de cien cohetes', fuse: 5, fuseFrom: [0.33, 0.6, 0], fuseTo: [0.52, 0.5, 0.08], room: 0.45, scare: 6 },
+  bomba: { name: 'Bomba de feria', fuse: 4.2, fuseFrom: [0.03, 0.84, 0], fuseTo: [0.24, 0.66, 0.05], room: 0.3, scare: 5 },
 };
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -164,6 +169,29 @@ function materials() {
         for (let x = 0; x < w; x += 7) g.fillRect(x, (i * h) / 16 + 5, 1.6, h / 16);
       }
     }) }),
+    wood: mat({ roughness: 0.85, map: canvasTexture(512, 256, (g, w, h) => {
+      g.fillStyle = '#7a4d2a';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = `rgba(${i % 2 ? '40,20,8' : '190,130,80'},${0.08 + 0.12 * ((i * 0.618) % 1)})`;
+        g.fillRect((i * w) / 16, 0, w / 16, h);
+        g.fillStyle = 'rgba(20,10,4,.75)';
+        g.fillRect((i * w) / 16, 0, 2.5, h);
+      }
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '900 58px "Arial Black", Impact, sans-serif';
+      g.fillStyle = '#c2261c';
+      for (const x of [w * 0.25, w * 0.75]) {
+        g.fillText('100', x, h * 0.42);
+        g.font = '900 27px "Arial Black", Impact, sans-serif';
+        g.fillText('COHETES', x, h * 0.62);
+        g.font = '900 58px "Arial Black", Impact, sans-serif';
+      }
+    }) }),
+    iron: mat({ color: 0x3d3f44, roughness: 0.5, metalness: 0.6 }),
+    pipe: mat({ map: label(512, 512, ['#26282e', '#131418'], 'BOMBA', '#ffb347', stars('rgba(255,179,71,.35)', 12)), roughness: 0.55 }),
+    shell: mat({ map: label(256, 128, ['#d9b98a', '#b8925c'], 'FERIA', '#c2261c', stars('rgba(194,38,28,.5)', 8)), roughness: 0.9 }),
     bamboo: mat({ color: 0xb8975a }),
     knot: mat({ color: 0x7d6236 }),
     flags: ['#d9267a', '#f2b01e', '#1d9e8a', '#7a35b0', '#e2541d'].map((c) => mat({ color: c, side: THREE.DoubleSide })),
@@ -181,6 +209,64 @@ export function rocketBody(): THREE.Group {
     mesh(new THREE.ConeGeometry(0.047, 0.11, 18), m.nose, 0, 0.87),
   );
   return g;
+}
+
+/** Bola envuelta en papel que se mete al mortero. */
+export function bombModel(): THREE.Group {
+  const m = M();
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(0.083, 20, 14), m.shell), mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.05, 12), m.clay, 0, -0.085));
+  g.add(mesh(new THREE.TorusGeometry(0.083, 0.006, 6, 24), m.stick), mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 14), m.stick, 0, 0.095));
+  return g;
+}
+
+/** Barril de madera con las puntas de cien cohetes asomando. */
+function barrel(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const side = [[0.27, 0], [0.32, 0.18], [0.345, 0.4], [0.32, 0.62], [0.28, 0.8]].map(([x, y]) => new THREE.Vector2(x, y));
+  g.add(mesh(new THREE.LatheGeometry(new THREE.SplineCurve(side).getPoints(14), 32), m.wood), mesh(new THREE.CircleGeometry(0.275, 28).rotateX(-Math.PI / 2), m.clay, 0, 0.74));
+  for (const [y, r] of [[0.07, 0.294], [0.25, 0.336], [0.55, 0.334], [0.74, 0.3]]) g.add(mesh(new THREE.CylinderGeometry(r, r, 0.035, 32, 1, true), m.iron, 0, y));
+  const stick = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.006, 0.006, 0.5, 5).translate(0, -0.18, -0.03), m.stick, 100);
+  // Punta y tubo en una sola pieza, para que cada cohete tenga su color.
+  const parts = [new THREE.CylinderGeometry(0.001, 0.021, 0.06, 10).translate(0, 0.13, 0), new THREE.CylinderGeometry(0.018, 0.018, 0.2, 10)];
+  const rocket = new THREE.BufferGeometry();
+  rocket.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap((p) => [...p.toNonIndexed().attributes.position.array]), 3));
+  rocket.computeVertexNormals();
+  const head = new THREE.InstancedMesh(rocket, mat({ color: 0xffffff }), 100);
+  stick.name = 'varas';
+  head.name = 'cabezas';
+  const at = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+  for (let i = 0; i < 100; i++) {
+    // Los últimos en salir son los del centro.
+    const r = Math.sqrt((i + 0.5) / 100) * 0.245, a = i * 2.39996;
+    q.setFromEuler(new THREE.Euler(Math.sin(a) * r * 0.75, 0, -Math.cos(a) * r * 0.75));
+    at.compose(new THREE.Vector3(Math.cos(a) * r, 0.96 + ((i * 0.618) % 1) * 0.06, Math.sin(a) * r), q, one);
+    stick.setMatrixAt(i, at);
+    head.setMatrixAt(i, at);
+    head.setColorAt(i, new THREE.Color(['#d1281f', '#1f58c4', '#f0b323', '#23a05a', '#a02c9a'][i % 5]));
+  }
+  for (const o of [stick, head]) { o.castShadow = true; o.frustumCulled = false; g.add(o); }
+}
+
+/** Tubo que lanza la bomba, sobre una base de madera con sus tirantes. */
+function mortar(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const t = new THREE.Group();
+  t.name = 'mortero';
+  t.add(
+    mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.8, 26, 1, true).rotateY(-Math.PI / 2), m.pipe, 0, 0.45),
+    mesh(new THREE.CylinderGeometry(0.096, 0.096, 0.78, 26, 1, true), mat({ color: 0x08080a, side: THREE.BackSide, roughness: 1 }), 0, 0.46),
+    mesh(new THREE.RingGeometry(0.096, 0.112, 26).rotateX(-Math.PI / 2), m.iron, 0, 0.85),
+    mesh(new THREE.CircleGeometry(0.096, 20).rotateX(-Math.PI / 2), m.tube, 0, 0.1),
+  );
+  g.add(t);
+  for (const a of [0, Math.PI / 2]) g.add(mesh(new THREE.BoxGeometry(0.6, 0.05, 0.1).rotateY(a), m.knot, 0, 0.025));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const brace = mesh(new THREE.BoxGeometry(0.035, 0.36, 0.05), m.bamboo, Math.cos(a) * 0.185, 0.19, Math.sin(a) * 0.185);
+    brace.rotation.set(0, -a, 0);
+    brace.rotateZ(0.42);
+    g.add(brace);
+  }
+  for (const y of [0.3, 0.68]) g.add(mesh(new THREE.TorusGeometry(0.114, 0.007, 6, 28).rotateX(Math.PI / 2), m.stick, 0, y));
 }
 
 export const CASCADE_TUBES = 17;
@@ -446,6 +532,12 @@ export function buildModel(type: ItemType): THREE.Group {
       g.add(fig.root, bull(m));
       break;
     }
+    case 'barril':
+      barrel(g, m);
+      break;
+    case 'bomba':
+      mortar(g, m);
+      break;
     case 'bengala':
       break;
   }

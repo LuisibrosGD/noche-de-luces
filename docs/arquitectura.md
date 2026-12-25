@@ -4,7 +4,7 @@
 
 | Carpeta | Qué contiene | De qué depende |
 |---|---|---|
-| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo | De nada |
+| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, personajes y sus frases | De nada |
 | `src/engine` | Chispas, humo, luces, sonido y reflejos | `core` |
 | `src/world` | Lugares, cielo, clima, agua y figuras de personas y perros | `core`, `engine` |
 | `src/items` | Artículos y sus efectos | `core`, `engine`, y de `world` el tipo `Place`, las texturas y las figuras |
@@ -16,6 +16,7 @@ Encima están las piezas que los unen:
 - `crowd.ts`: vecinos, perros y alarmas.
 - `newYear.ts`: cuenta regresiva y festejo.
 - `player.ts` y `hands.ts`: caminar, saltar, mirar y las manos.
+- `drone.ts`: vuelo del dron y el jugador visto desde arriba.
 - `ui.ts`: menú, barra y avisos.
 
 ## `Show`: el punto de encuentro
@@ -31,6 +32,7 @@ Así, un artículo nuevo que llame a `show.blast` ya asusta perros, dispara alar
 ## Vida de un artículo
 
 `idle` (colocado) → `fuse` (mecha encendida) → `active` (corre su efecto) → `spent` (queda el resto 30 s y se retira).
+La bomba es la excepción: con `it.reload()` regresa a `idle` para encenderse otra vez.
 
 `Item` lleva la mecha, el vuelo cuando se avienta y la limpieza. El efecto es una función que recibe el `Item`, asigna `it.effect = (t, dt) => …` y al final llama a `it.spend()`. `it.owner` dice si fue el jugador o un vecino; solo lo del jugador cuenta para los retos.
 
@@ -51,6 +53,16 @@ Los rebotes se resuelven al nacer: `Obstacles.path` busca el choque, corta la ch
 Un `Place` (`src/world/place.ts`) describe todo lo que el resto necesita saber: por dónde se camina, contra qué se choca, dónde vive la gente, sonido de fondo y eco. Se arma con `Kit`, que junta miles de piezas en pocas mallas. Se construye la primera vez que se visita y se conserva.
 
 Al cambiar de lugar, `enter` en `main.ts` limpia el juego, cambia el escenario y avisa a `show`, `player`, `weather` y `crowd`.
+
+`place.town` es el pueblo de alrededor (`town.ts`). Solo se dibuja mientras vuela el dron y sus casas solo detienen al dron, no a las chispas.
+
+## Dónde está el jugador
+
+Con el dron en el aire hay dos posiciones: `show.eye` es la cámara (lo que se ve y se oye) y `show.body`, donde está parado el jugador. Los vecinos, los perros, el torito y los retos de distancia usan `show.body`.
+
+## Vecinos
+
+`core/characters.ts` dice quién es quién: nombre, carácter (`temper`) y frases por momento. `cast` los reparte y pone a los seis de siempre cerca de donde empieza el jugador. `world/looks.ts` los viste y `crowd.ts` decide qué hace cada carácter.
 
 ## Clima y agua
 
