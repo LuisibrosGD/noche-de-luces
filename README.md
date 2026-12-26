@@ -1,6 +1,6 @@
 # Noche de Luces
 
-Simulador de pirotecnia en 3D: sales a la calle, la plaza, la playa, la azotea, un rancho, un estadio lleno, un pueblo andino con su banda o un muelle entre lanchas, y enciendes todo lo que quieras sin gastar en la real.
+Simulador de pirotecnia en 3D: sales a la calle, la plaza, la playa, la azotea, un rancho, un estadio lleno, un pueblo andino con su banda, un muelle entre lanchas o un mirador frente a la ciudad, y enciendes todo lo que quieras sin gastar en la real.
 
 **[Jugar en el navegador](https://luisibrosgd.github.io/noche-de-luces/)** (en computadora, con teclado y mouse)
 
@@ -12,7 +12,7 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 |---|---|
 | W A S D, Shift | Caminar, correr |
 | Espacio | Saltar |
-| Tab, 1 a 7 o rueda | Cambiar de categoría, elegir pirotecnia |
+| Tab, 1 a 8 o rueda | Cambiar de categoría, elegir pirotecnia |
 | Clic | Colocar en el suelo |
 | E (mantener) | Encender la mecha; frente a un vecino, saludarlo |
 | F (mantener y soltar) | Encender en la mano y aventar |
@@ -20,22 +20,24 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 | X, R | Quitar uno, limpiar todo |
 | P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas lo que se puede aventar |
 | V | Ver la repetición de tu show; clic cambia de cámara y G la guarda en video |
-| C | Cambiar las pulgadas de la bomba |
+| C | Cambiar las pulgadas de la bomba o los tubos de la batería |
+| Z | Modo relajado: te sientas y el show sigue solo |
 | B | Armar tus tortas |
 | M | Show con música |
 | T | Ver los retos |
 
 ## Pirotecnia
 
-- **Suelo:** volcán, trompo, cascada, tapete de cuetes, humo de colores y bote volador.
+- **Suelo:** volcán, trompo, cascada, cascada de puente de 30 metros, tapete de cuetes, humo de colores y bote volador.
 - **Aire:** cohete, cohete con paracaídas, cometas silbadores, candela romana, torta y globo de Cantoya.
 - **Mano:** petardo, bengala, paloma y buscapiés.
-- **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria de 3 a 12 pulgadas y show de cien drones.
+- **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria de 3 a 12 pulgadas, bomba matrioska, batería de 5 o 10 morteros y show de cien drones.
 - **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana, salva de 21 camaretazos y castillo andino.
 - **Tuyas:** seis tortas que armas tú: tiros, efectos, colores, dirección, ritmo, crackers y nombre.
 
 ## Además
 
+- Modo relajado: un show sin fin en pantalla completa, para dejarlo de fondo en la tele.
 - Show con música: eliges una canción tuya y en qué segundo luce cada cosa, o dejas que se acomode sola.
 - Guarda tu show o mándalo por enlace para que otra persona lo vea.
 - Video de tu show, vertical u horizontal, para mandarlo por WhatsApp o subirlo a TikTok.

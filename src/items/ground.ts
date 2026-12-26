@@ -2,7 +2,7 @@ import { Body } from '../core/body';
 import { Flicker, type RGB } from '../engine/sparks';
 import { bang } from './effects';
 import type { Item } from './item';
-import { cascadeX, CASCADE_TUBES, scorch } from './models';
+import { BRIDGE, bridgeAt, cascadeX, CASCADE_TUBES, scorch } from './models';
 import { any, C, mul, rnd, VIVID } from './palette';
 
 /** Corre por el suelo sin rumbo, rebota en lo que encuentra y termina en tronido. */
@@ -135,6 +135,40 @@ export function cascada(it: Item) {
     if (Math.random() < 12 * dt) {
       const p = it.world(rnd(-1.8, 1.8) * lit, 2.9, 0);
       show.smoke.emit({ p, v: { x: 0, y: 0.8, z: 0 }, birth: show.now, life: 5, size: 0.3, grow: 0.4, alpha: 0.13 });
+    }
+  };
+}
+
+/** Cascada de puente: treinta metros de chispas que caen desde nueve de altura. */
+export function puente(it: Item) {
+  const { show } = it, { half, tubes } = BRIDGE;
+  const LIFE = 34, SPREAD = 3.2;
+  const loops = [-0.5, 0.5].map((k) => show.audio.loop('fountain', it.world(k * half, 5, 0), 1.1, 0.62, 16));
+  it.stopEffect = () => { for (const l of loops) l.stop(); };
+  let debt = 0;
+  it.effect = (t, dt) => {
+    if (t > LIFE) return it.spend();
+    // El fuego corre del centro a las puntas y se acaba en el mismo orden.
+    const lit = Math.min(1, t / SPREAD), out = Math.max(0, (t - (LIFE - 5)) / 3.6), level = lit * (1 - Math.min(1, out));
+    for (const l of loops) l.level(level);
+    debt += 4300 * dt;
+    for (; debt >= 1; debt--) {
+      const i = Math.floor(Math.random() * tubes), far = Math.abs((2 * i) / (tubes - 1) - 1);
+      if (far > lit || far < out - rnd(0, 0.2)) continue;
+      const { x, y } = bridgeAt(i);
+      show.sparks.emit({
+        p: it.world(x + rnd(-0.22, 0.22), y - 0.28, rnd(-0.05, 0.05)), v: { x: rnd(-0.6, 0.6), y: rnd(-3, -0.4), z: rnd(-0.6, 0.6) }, birth: show.now - Math.random() * dt, life: rnd(1.2, 2.2),
+        // Con que rebote una de cada tres basta: calcular el choque de todas costaría de más.
+        color: mul(C.blanco, 0.62), color2: mul(C.dorado, 0.85), size: 0.042, drag: 0.7, gravity: 8, trail: 0.13, turn: 0.72, flicker: Flicker.Twinkle, solid: Math.random() < 0.35,
+      });
+    }
+    for (const k of [-0.8, -0.4, 0, 0.4, 0.8]) {
+      if (Math.abs(k) > lit || Math.abs(k) < out) continue;
+      show.lights.glow(it.world(k * half, 4.2, 0), [1, 0.9, 0.74], 55 * rnd(0.88, 1.08));
+    }
+    if (level > 0 && Math.random() < 16 * dt) {
+      const x = rnd(-half, half) * lit;
+      show.smoke.emit({ p: it.world(x, 8.6, 0), v: { x: 0, y: 1.1, z: 0 }, birth: show.now, life: 6, size: 0.8, grow: 0.8, alpha: 0.12 });
     }
   };
 }

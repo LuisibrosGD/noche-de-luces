@@ -12,10 +12,12 @@ import { Sparks } from './engine/sparks';
 import { Drone } from './drone';
 import { Game } from './game';
 import { Show } from './items/show';
+import { Relax } from './relax';
 import { Replay } from './replay';
 import { Player } from './player';
 import { isTuya, Picker, TUYAS, type ItemType } from './core/catalog';
 import { readCake, STARTERS } from './core/cake';
+import { readRack } from './core/battery';
 import { readCaliber } from './core/shells';
 import { autoCues, decodePlan, type Plan } from './core/plan';
 import { CakesPanel } from './panels/cakes';
@@ -53,7 +55,7 @@ function boot() {
   const smoke = new Smoke();
   const lights = new Lights(smoke, () => { renderer.shadowMap.needsUpdate = true; });
   const audio = new Audio();
-  let mode: 'cover' | 'play' | 'pause' | 'replay' = 'cover';
+  let mode: 'cover' | 'play' | 'pause' | 'replay' | 'relax' = 'cover';
   const sky = createSky();
   const show = new Show(sparks, smoke, lights, audio);
   const weather = new Weather(audio, smoke);
@@ -95,6 +97,7 @@ function boot() {
   const newYear = new NewYear(show, crowd, game, ui);
 
   const replay = new Replay(scene, camera, show, game, crowd, player);
+  const relax = new Relax(camera, show, player);
   const camcorder = new Camcorder();
   const film = new FilmPanel(() => (replay.take.ready ? replay.take.to - replay.take.from : 0));
   const showtime = new Showtime(game, audio);
@@ -171,6 +174,8 @@ function boot() {
   ui.nameCakes(game.cakes);
   game.caliber = readCaliber(saved.caliber);
   ui.nameBomb(game.caliber);
+  game.rack = readRack(saved.rack);
+  ui.nameRack(game.rack);
   film.quality = saved.quality === 1080 ? 1080 : 720;
   const shows = readSaved(saved.shows);
   ui.goals(goals);
@@ -185,7 +190,7 @@ function boot() {
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
         volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, shows, quality: film.quality,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shows, quality: film.quality,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
@@ -423,6 +428,61 @@ function boot() {
     if (camcorder.running) return void wrap(whole);
     mode = 'play';
   };
+
+  // --- Modo relajado ---
+  /** Mantiene prendida la pantalla: nadie toca nada en horas. */
+  let awake: WakeLockSentinel | null = null;
+  const stayAwake = async () => {
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (mode === 'relax') awake = lock ?? null;
+      else void lock?.release();
+    } catch { /* sin permiso o sin batería: la pantalla se apaga cuando le toque */ }
+  };
+  const sit = () => {
+    if (mode === 'relax' || mode === 'replay') return;
+    sheets.close();
+    // Lo que faltaba por abrir en la portada ya no viene al caso.
+    if (mode === 'cover') show.timeline.clear();
+    player.releaseKeys();
+    game.hold(false);
+    game.release();
+    land();
+    showtime.stop();
+    game.tools.visible = camera.visible = false;
+    mode = 'relax';
+    if (document.pointerLockElement) document.exitPointerLock();
+    audio.start();
+    audio.pause(false);
+    ui.showMenu(false, false);
+    ui.relax(true);
+    ui.toast('Esc o un clic para levantarte');
+    relax.start();
+    void stayAwake();
+    // Si no se puede, se ve igual dentro de la ventana.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  const rise = () => {
+    if (mode !== 'relax') return;
+    relax.stop();
+    mode = 'pause';
+    game.tools.visible = camera.visible = true;
+    audio.pause(true);
+    void awake?.release();
+    awake = null;
+    ui.relax(false);
+    ui.showMenu(true, true);
+    if (document.fullscreenElement) void document.exitFullscreen();
+  };
+  ui.sit.onclick = sit;
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) rise(); });
+  document.addEventListener('visibilitychange', () => {
+    if (mode !== 'relax') return;
+    audio.pause(document.hidden);
+    // El navegador la suelta al esconder la pestaña.
+    if (!document.hidden) void stayAwake();
+  });
+
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) {
       everLocked = true;
@@ -439,6 +499,13 @@ function boot() {
   addEventListener('keydown', (e) => {
     if (sheets.current) {
       if (e.code === 'Escape') sheets.close();
+      return;
+    }
+    if (mode === 'relax') {
+      if (/^(Escape|KeyZ|Enter|Space)$/.test(e.code) && !e.repeat) {
+        e.preventDefault();
+        rise();
+      }
       return;
     }
     if (mode === 'replay' && !e.repeat) {
@@ -479,12 +546,14 @@ function boot() {
     else if (e.code === 'KeyF') { if (drone.flying) game.place(); else game.grab(); }
     else if (e.code === 'KeyQ') game.link();
     else if (e.code === 'KeyV') watch();
+    else if (e.code === 'KeyZ') sit();
     else if (e.code === 'KeyB') openSheet('cakes');
     else if (e.code === 'KeyM') openSheet('music');
     else if (e.code === 'KeyT') ui.toggleGoals();
     else if (e.code === 'KeyC') {
       if (!game.resize(e.shiftKey ? -1 : 1)) return;
       ui.nameBomb(game.caliber);
+      ui.nameRack(game.rack);
       applySettings();
     }
     else if (e.code === 'KeyX') game.removeTarget();
@@ -511,6 +580,7 @@ function boot() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
     if (mode === 'replay') return replay.next();
+    if (mode === 'relax') return rise();
     if (mode !== 'play') return;
     if (e.button === 2) return game.link();
     if (e.button !== 0) return;
@@ -574,7 +644,8 @@ function boot() {
         camera.position.set(c.x, c.y, c.z);
         camera.rotation.set(c.pitch + Math.sin(show.now * 0.13) * 0.02, c.yaw + Math.sin(show.now * 0.09) * 0.05, 0, 'YXZ');
         game.demo();
-      } else if (drone.flying) {
+      } else if (mode === 'relax') relax.update(dt, newYear.celebrating);
+      else if (drone.flying) {
         drone.update(dt);
         ui.drone(drone.height);
       } else player.update(dt, show.now);
@@ -591,6 +662,10 @@ function boot() {
         game.update(dt);
         newYear.update(dt, new Date());
       }
+      if (mode === 'relax') {
+        game.tend(dt);
+        newYear.update(dt, new Date());
+      }
       crowd.busy = mode !== 'play' || newYear.celebrating;
       place.tick?.(show, dt);
       crowd.update(dt, game.threats());
@@ -600,6 +675,8 @@ function boot() {
         smoke.emit({ p: { x, y: show.body.y + 0.4 + Math.random() * 1.2, z }, v: { x: 0, y: 0, z: 0 }, birth: show.now, life: 14, size: 3.4, grow: 0.12, alpha: 0.13, gravity: 0, drag: 0.4 });
       }
       scenery(dt, show.now);
+      // Lo que ya ardía al sentarse termina de grabarse; el show sin fin no se graba.
+      if (mode === 'relax') replay.record(game.burning);
       if (mode === 'play' && replay.record(game.burning || newYear.celebrating || showtime.running) && reminders-- > 0) ui.toast('Pulsa V para ver la repetición de tu show y guardarla en video');
     }
     if (!draw) return;
@@ -627,7 +704,7 @@ function boot() {
 
   if (import.meta.env.DEV) {
     void import('./dev').then((m) => m.installDev({
-      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, showtime, sheets, camcorder, picker, place: () => place, quality: () => STEPS[step],
+      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, relax, showtime, sheets, camcorder, picker, place: () => place, quality: () => STEPS[step],
       setMode: (m2: typeof mode) => { mode = m2; ui.showMenu(m2 !== 'play', false); },
     }));
   }

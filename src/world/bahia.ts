@@ -250,6 +250,8 @@ export function createBahia(): Place {
     puddles: null,
     sea: { y: SEA_Y, shore: SHORE, calm: 1 },
     hills: true,
+    // Cuelga sobre el agua, a la orilla de la plataforma: su mecha queda al alcance de la mano.
+    standing: [{ type: 'puente', x: 0, z: -21.3, yaw: 0 }],
     beds: [['sea', 0.07]],
     echo: 0.45,
     bell: { x: 24, y: 14, z: 60 },

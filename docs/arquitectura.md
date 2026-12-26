@@ -4,7 +4,7 @@
 
 | Carpeta | Qué contiene | De qué depende |
 |---|---|---|
-| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, personajes y sus frases, receta de las tortas propias, golpes de una canción y lo que viaja en un enlace | De nada |
+| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, personajes y sus frases, receta de las tortas propias, golpes de una canción, el show sin fin y lo que viaja en un enlace | De nada |
 | `src/engine` | Chispas, humo, luces, sonido, reflejos y la grabación de poses | `core` |
 | `src/world` | Lugares, cielo, hora, clima, nieve, agua y figuras de personas y animales | `core`, `engine` |
 | `src/items` | Artículos y sus efectos | `core`, `engine`, y de `world` el tipo `Place`, las texturas y las figuras |
@@ -16,6 +16,7 @@ Encima están las piezas que los unen:
 - `crowd.ts`: vecinos, perros y alarmas; `herd.ts`, los animales del rancho.
 - `replay.ts`: graba el show y lo repite.
 - `showtime.ts`: lee la canción y enciende cada cosa a su hora.
+- `relax.ts`: el modo relajado, con la cámara sentada y los disparos que pide a `core/relax.ts`.
 - `panels/`: las hojas del menú (tortas, música, compartir y video). `Sheets` abre una a la vez. Las de controles, retos y ajustes solo son HTML.
 - `newYear.ts`: cuenta regresiva y festejo.
 - `player.ts` y `hands.ts`: caminar, saltar, mirar y las manos.
@@ -35,7 +36,7 @@ Así, un artículo nuevo que llame a `show.blast` ya asusta perros, dispara alar
 ## Vida de un artículo
 
 `idle` (colocado) → `fuse` (mecha encendida) → `active` (corre su efecto) → `spent` (queda el resto 30 s y se retira).
-La bomba y los drones son la excepción: con `it.reload()` regresan a `idle` para encenderse otra vez. Los drones son `electric`: no llevan mecha.
+Las dos bombas y los drones son la excepción: con `it.reload()` regresan a `idle` para encenderse otra vez. Los drones son `electric`: no llevan mecha.
 Una mecha encendida ya no depende de lo que la encendió: si ese artículo se recarga (`net.rearm`) o se retira al terminar (`net.retire`), el fuego sigue. Solo se corta cuando el jugador quita algo (`net.remove`).
 
 `Item` lleva la mecha, el vuelo cuando se avienta y la limpieza. El efecto es una función que recibe el `Item`, asigna `it.effect = (t, dt) => …` y al final llama a `it.spend()`. `it.owner` dice si fue el jugador o un vecino; solo lo del jugador cuenta para los retos.
@@ -103,6 +104,18 @@ Qué tiros llevan crackers antes del final lo decide `sprinkle` (`core/schedule.
 
 `shellOf` (`core/shells.ts`) da lo que cambia con la medida: altura, tiempo de subida, tamaño del estallido y del mortero. La de 8 es la de referencia y la que toman los enlaces viejos. El artículo guarda sus pulgadas en `it.caliber` y su escala en `it.size`; `it.room` es el espacio que ocupa ya con esa escala. El mortero se recarga antes de que se apague lo que lanzó: `it.shining` dice hasta cuándo luce, para que la repetición no lo corte. Sus luces se piden con `weep`: `sink` (`core/shells.ts`) le da a cada una la gravedad que la deja a media altura entre donde se apagaría una de la llorona y los techos. En el enlace van en el sexto dato, el mismo que en una torta es su receta.
 
+## Bomba matrioska
+
+`dolls` (`core/matrioska.ts`) calcula de una vez todas las bolas: de dónde sale cada una, cuándo y dónde abre. `LAYERS` dice cuántas suelta cada capa y qué tan lejos llegan. Las 168 de la última capa no usan `show.burst` sino unas pocas chispas propias (`tiny`): con un estallido completo cada una, se acabaría el lugar para las demás chispas. Todo junto son unas 13,000 de las 48,000 que caben.
+
+## Baterías
+
+`core/battery.ts` tiene las que se pueden elegir (`RACKS`), cuánto se ladea cada tubo y qué tiros salen y cuándo. El artículo guarda cuál es en `it.rack`, que en el enlace va en el sexto dato, como las pulgadas de la bomba. Es larga, así que `footprintOf` dice por dónde pasa y cada tubo estorba el paso por separado.
+
+## Modo relajado
+
+`relaxRound` arma una vuelta de unos dos minutos con seis actos y al terminar se pide otra. `Relax` reparte los disparos según lo ancho de la pantalla y pone la cámara. Es un modo más de `main.ts`: lo que ya ardía termina con `game.tend`, los vecinos no encienden nada (`crowd.busy`) y mientras dura el festejo de Año Nuevo deja de disparar.
+
 ## Show con música
 
 `Showtime` lleva la cuenta con el reloj de la canción (`audio.songTime`), no con el del juego. Si un cuadro tarda más de 50 ms, el bucle da varios pasos y pinta solo el último; sin eso, los estallidos se irían quedando atrás. `Conductor` enciende cada artículo antes de su horario según `LEAD`, lo que tarda en lucir.
@@ -130,6 +143,8 @@ El enlace lo pudo escribir cualquiera, así que `unpack` no confía en nada: tip
 La pirotecnia y las alarmas de los autos usan grabaciones: `takes.ts` las lleva dentro del código en base64 y las descomprime al cargar la página. Cada sonido tiene varias tomas y se elige una al azar; la repetición recuerda cuál sonó. Las alarmas no van al azar: cada auto tiene la suya. `tools/sonidos.py` las recorta y empareja.
 
 Lo demás lo genera `audio.ts` al empezar, a partir de recetas. `play` lo ubica en el espacio y lo retrasa según la distancia; `loop` lo mantiene; `bed` es fondo sin lugar.
+
+Si el lugar tiene `towers`, `play` repite los tronidos desde los dos edificios que los devuelven antes, con el retraso de todo el camino (`bounces`, en `core/hearing.ts`). Se callan cuando ya suenan muchas cosas. No se anotan en la repetición: salen solos otra vez.
 
 La banda del pueblo también sale del código: `core/villancicos.ts` tiene las notas y `engine/band.ts` toca cada villancico una vez en segundo plano y guarda el resultado. Se hace cuando hace falta, y el que sigue se prepara mientras suena el anterior (`audio.ready`). Los músicos se mueven con `turn`, que dice en qué golpe van, así que coinciden con lo que se oye aunque la música empiece tarde. Lo que ya venía sonando cuando empieza una toma se lo cuenta `audio.recap` a la repetición.
 

@@ -1,12 +1,12 @@
 import type { Vec } from '../core/ballistics';
-import { soundDelay } from '../core/hearing';
+import { bounces, soundDelay } from '../core/hearing';
 import { PROGRAM, type CarolName } from '../core/villancicos';
 import { renderBand } from './band';
 import { decodeTakes, ENDLESS, RECORDED, trimmed, type Recorded } from './takes';
 
 type Made =
   | 'crickets' | 'step' | 'crunch' | 'click' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
-  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
+  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea' | 'traffic';
 /** Música que se calcula la primera vez que hace falta: dura casi un minuto y haría lento el arranque. */
 type Scored = `banda-${CarolName}`;
 const SCORED = Object.fromEntries(PROGRAM.map((n) => [`banda-${n}`, () => renderBand(n)])) as Record<Scored, () => Promise<AudioBuffer>>;
@@ -95,6 +95,15 @@ function recipes(rate: number): Record<Made, [number, () => Synth]> {
       return (t) => {
         const k = t / 8, wave = Math.exp(-((k - 0.35) ** 2) * 28), back = Math.exp(-((k - 0.62) ** 2) * 18);
         return lp(noise(), 500 + 3600 * wave) * (0.16 + 1.1 * wave) + low(noise(), 1700) * back * 0.55;
+      };
+    }],
+    // Avenidas a lo lejos: un rumor grave y, encima, autos que pasan.
+    traffic: [9, () => {
+      const low = lowpass(), mid = lowpass(), top = lowpass();
+      return (t) => {
+        const k = t / 9, pass = Math.exp(-((k - 0.3) ** 2) * 90) + 0.7 * Math.exp(-((k - 0.72) ** 2) * 140);
+        const n = noise(), hiss = top(n, 1400 + 500 * pass);
+        return low(noise(), 130) * 3.4 + (hiss - mid(n, 320)) * (0.16 + 0.5 * pass);
       };
     }],
     bark: [0.34, () => {
@@ -208,7 +217,10 @@ function recipes(rate: number): Record<Made, [number, () => Synth]> {
 const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap', 'moo', 'neigh', 'cluck', 'murmur', 'roar']);
 
 /** Fondos y bucles de ruido, que hay que coser para que no chasqueen. */
-const SEAMED = new Set(['rain', 'wind', 'sea', 'murmur']);
+const SEAMED = new Set(['rain', 'wind', 'sea', 'murmur', 'traffic']);
+
+/** Lo que truena tan fuerte que regresa de los edificios. */
+const LOUD: ReadonlySet<string> = new Set<SoundName>(['boom', 'bang', 'thump']);
 
 /** Segundos que se enciman el final y el principio de un bucle. */
 const SEAM = 0.1;
@@ -247,6 +259,7 @@ export class Audio {
   private echo!: ConvolverNode;
   private echoLevel!: GainNode;
   private reverb = 1;
+  private towers: Vec[] = [];
   /** Fondos del lugar actual; los del clima van aparte. */
   private local: SoundName[] = [];
   private wanted = new Map<SoundName, number>();
@@ -366,7 +379,8 @@ export class Audio {
   }
 
   /** Cambia los fondos propios de un lugar y cuánto rebota el sonido en él. */
-  scene(beds: [SoundName, number][], echo: number) {
+  scene(beds: [SoundName, number][], echo: number, towers: Vec[] = []) {
+    this.towers = towers;
     for (const name of this.local) this.bed(name, 0);
     this.local = beds.map(([name]) => name);
     for (const [name, gain] of beds) this.bed(name, gain);
@@ -548,6 +562,30 @@ export class Audio {
       c.gain.disconnect();
     };
     src.start(ctx.currentTime + soundDelay(d));
+    if (this.towers.length && LOUD.has(name) && gain * reach > 25) this.rebound(ctx, buffer, p, src.playbackRate.value, gain, reach);
+  }
+
+  /** El mismo tronido, que regresa más tarde y apagado desde los edificios. */
+  private rebound(ctx: AudioContext, buffer: AudioBuffer, p: Vec, rate: number, gain: number, reach: number) {
+    for (const { at, path } of bounces(p, this.ear, this.towers)) {
+      // En los finales ya no se distinguen y solo quitarían lugar a los demás sonidos.
+      if (this.voices > 40) return;
+      const src = ctx.createBufferSource(), dull = ctx.createBiquadFilter();
+      src.buffer = buffer;
+      src.playbackRate.value = rate * 0.97;
+      dull.type = 'lowpass';
+      dull.frequency.value = 1500;
+      const c = this.chain(ctx, at, 0.6);
+      c.gain.gain.value = (gain * 0.75 * reach) / (reach + path);
+      src.connect(dull).connect(c.air);
+      this.voices++;
+      src.onended = () => {
+        this.voices--;
+        c.pan.disconnect();
+        c.gain.disconnect();
+      };
+      src.start(ctx.currentTime + soundDelay(path));
+    }
   }
 
   loop(name: SoundName, p: Vec, gain: number, rate = 1, reach = 5, take = this.pick(name), skip = 0): LoopHandle {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { totalShots, type Cake } from '../core/cake';
 import { isTuya, TUYAS, type ItemType, type TuyaId } from '../core/catalog';
+import { rackLean, RACKS, rackX } from '../core/battery';
 import { SALUTE } from '../core/schedule';
 import { C } from './palette';
 import { seeded } from '../core/random';
@@ -25,10 +26,10 @@ export interface Spec {
 }
 
 /** Artículos con dos postes que estorban el paso, y a qué distancia del centro están. */
-export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata: 1.35 };
+export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata: 1.35, puente: 15 };
 
 /** Artículos grandes que no se atraviesan caminando, y su medio ancho. */
-export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, castillon: 0.62, barril: 0.36, bomba: 0.16, drones: 0.3 };
+export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, castillon: 0.62, barril: 0.36, bomba: 0.16, matrioska: 0.24, drones: 0.3 };
 
 /** Lo que se puede encender en la mano y aventar. */
 export const THROWABLE: readonly ItemType[] = ['petardo', 'paloma', 'buscapies', 'rata', 'chapana'];
@@ -39,10 +40,23 @@ export const MAT_LENGTH = 7;
 export const SALUTE_LENGTH = 5;
 /** Lugar de cada avellana en su bastidor; la primera, junto a la mecha. */
 export const avellanaX = (i: number) => 0.66 - i * 0.12;
-/** Puntos del suelo que ocupa cada artículo, en metros hacia su frente; casi todos, uno solo. */
-export const FOOTPRINT: Partial<Record<ItemType, number[]>> = {
-  tapete: Array.from({ length: 8 }, (_, i) => (i / 7) * MAT_LENGTH), camaretazos: Array.from({ length: 7 }, (_, i) => (i / 6) * SALUTE_LENGTH),
+/** Medio ancho y altura de la cascada de puente, y cuánto cuelga su cuerda en el centro. */
+export const BRIDGE = { half: POST_X.puente!, top: 9.2, sag: 0.5, tubes: 61 };
+/** Lugar de cada tubo de la cascada de puente: el centro queda más abajo que las puntas. */
+export const bridgeAt = (i: number) => {
+  const t = (2 * i) / (BRIDGE.tubes - 1) - 1;
+  return { x: t * (BRIDGE.half - 0.35), y: BRIDGE.top - 0.12 - BRIDGE.sag * (1 - t * t) };
 };
+const RACK_FEET = { 5: [-0.75, -0.25, 0.25, 0.75], 10: [-1.7, -1.13, -0.57, 0, 0.57, 1.13, 1.7] };
+/** Puntos del suelo que ocupa cada artículo, en metros hacia su derecha y hacia su frente; casi todos, uno solo. */
+export function footprintOf(type: ItemType, rack: number): [number, number][] {
+  if (type === 'tapete') return Array.from({ length: 8 }, (_, i) => [0, (i / 7) * MAT_LENGTH]);
+  if (type === 'camaretazos') return Array.from({ length: 7 }, (_, i) => [0, (i / 6) * SALUTE_LENGTH]);
+  if (type === 'bateria') return RACK_FEET[RACKS[rack].tubes].map((x) => [x, 0]);
+  // Por debajo se puede pasar: solo estorban los postes y donde cuelga la mecha.
+  if (type === 'puente') return [-BRIDGE.half, 0, BRIDGE.half].map((x) => [x, 0]);
+  return [[0, 0]];
+}
 
 export const isRocket = (t: ItemType): t is 'cohete' | 'paracaidas' => t === 'cohete' || t === 'paracaidas';
 
@@ -60,6 +74,7 @@ export const SPECS: Record<ItemType, Spec> = {
   trompo: { name: 'Trompo', fuse: 2.6, fuseFrom: [0.06, 0.045, 0], fuseTo: [0.14, 0.07, 0.04], room: 0.14, scare: 3 },
   paloma: { name: 'Paloma', fuse: 3.8, fuseFrom: [0, 0.04, 0.08], fuseTo: [0.03, 0.08, 0.17], room: 0.14, scare: 7 },
   cascada: { name: 'Cascada', fuse: 3.4, fuseFrom: [0, 2.95, 0.02], fuseTo: [0, 0.95, 0.06], room: 2.2, scare: 3.4 },
+  puente: { name: 'Cascada de puente', fuse: 5, fuseFrom: [0, BRIDGE.top - BRIDGE.sag - 0.2, 0.02], fuseTo: [0, 1.35, 0.06], room: 0.5, scare: 3.6 },
   castillo: { name: 'Castillo de feria', fuse: 5, fuseFrom: [0.3, 0.95, 0.3], fuseTo: [0.5, 0.62, 0.5], room: 1.2, scare: 5.5 },
   castillon: { name: 'Castillo andino', fuse: 6, fuseFrom: [0.45, 1.3, 0.45], fuseTo: [0.72, 0.66, 0.72], room: 1.7, scare: 6.5 },
   bote: { name: 'Bote volador', fuse: 3, fuseFrom: [0.06, 0.02, 0], fuseTo: [0.17, 0.06, 0.03], room: 0.12, scare: 4 },
@@ -68,6 +83,8 @@ export const SPECS: Record<ItemType, Spec> = {
   torito: { name: 'Torito', fuse: 3, fuseFrom: [0, 1.45, -0.98], fuseTo: [0.05, 1.12, -1.05], room: 0.6, scare: 3.6 },
   barril: { name: 'Barril de cien cohetes', fuse: 5, fuseFrom: [0.33, 0.6, 0], fuseTo: [0.52, 0.5, 0.08], room: 0.45, scare: 6 },
   bomba: { name: 'Bomba de feria', fuse: 4.2, fuseFrom: [0.03, 0.84, 0], fuseTo: [0.24, 0.66, 0.05], room: 0.3, scare: 5 },
+  matrioska: { name: 'Bomba matrioska', fuse: 4.6, fuseFrom: [0.2, 0.34, 0.06], fuseTo: [0.4, 0.16, 0.14], room: 0.35, scare: 6 },
+  bateria: { name: 'Batería de morteros', fuse: 4.4, fuseFrom: [0, 0.52, 0.1], fuseTo: [0.05, 0.2, 0.42], room: 0.35, scare: 6 },
   paracaidas: { name: 'Cohete con paracaídas', fuse: 3.4, fuseFrom: [0.03, 0.55, 0], fuseTo: [0.15, 0.44, 0.04], room: 0.12, scare: 3 },
   silbador: { name: 'Cometas silbadores', fuse: 3.4, fuseFrom: [0.33, 0.12, 0.05], fuseTo: [0.5, 0.09, 0.14], room: 0.4, scare: 3.6 },
   tapete: { name: 'Tapete de cuetes', fuse: 3.4, fuseFrom: [0, 0.04, 0.02], fuseTo: [0.03, 0.06, 0.32], room: 0.3, scare: 5 },
@@ -255,6 +272,7 @@ function materials() {
       for (const y of [0.24, 0.46, 0.68]) g.fillRect(0, y * h, w, h * 0.11);
     }) }),
     wing: mat({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
+    mortar: mat({ color: 0x2c2f36, roughness: 0.6, side: THREE.DoubleSide }),
     iron: mat({ color: 0x3d3f44, roughness: 0.5, metalness: 0.6 }),
     pipe: mat({ map: label(512, 512, ['#26282e', '#131418'], 'BOMBA', '#ffb347', stars('rgba(255,179,71,.35)', 12)), roughness: 0.55 }),
     shell: mat({ map: label(256, 128, ['#d9b98a', '#b8925c'], 'FERIA', '#c2261c', stars('rgba(194,38,28,.5)', 8)), roughness: 0.9 }),
@@ -335,12 +353,152 @@ function mortar(g: THREE.Group, m: ReturnType<typeof materials>) {
   for (const y of [0.3, 0.68]) g.add(mesh(new THREE.TorusGeometry(0.114, 0.007, 6, 28).rotateX(Math.PI / 2), m.stick, 0, y));
 }
 
+/** Pintura de la matrioska: de un lado la cara o el delantal, y alrededor el pañuelo o la falda con flores. */
+const flower = (g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) => {
+  g.fillStyle = color;
+  for (let i = 0; i < 6; i++) {
+    g.beginPath();
+    g.arc(x + Math.cos(i * 1.047) * r * 0.62, y + Math.sin(i * 1.047) * r * 0.62, r * 0.44, 0, 7);
+    g.fill();
+  }
+  g.fillStyle = '#ffd86a';
+  g.beginPath();
+  g.arc(x, y, r * 0.34, 0, 7);
+  g.fill();
+};
+const leaf = (g: CanvasRenderingContext2D, x: number, y: number, r: number, a: number) => {
+  g.fillStyle = '#2f7d3c';
+  g.beginPath();
+  g.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.6, r * 0.24, a, 0, 7);
+  g.fill();
+};
+const scarf: Draw = (g, w, h) => {
+  g.fillStyle = '#c3202a';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9; i++) {
+    const x = ((i + 0.5) / 9) * w;
+    if (Math.abs(x - w / 2) > w * 0.17) flower(g, x, h * (i % 2 ? 0.34 : 0.62), h * 0.075, '#ffe9b0');
+  }
+  g.fillStyle = '#f2b632';
+  g.fillRect(0, h * 0.93, w, h * 0.07);
+  const x = w / 2, y = h * 0.52;
+  // Cara, con su orilla dorada, el fleco y los chapetes.
+  for (const [r, c] of [[0.3, '#f2b632'], [0.27, '#f4c9a0']] as const) {
+    g.fillStyle = c;
+    g.beginPath();
+    g.ellipse(x, y, h * r * 0.92, h * r, 0, 0, 7);
+    g.fill();
+  }
+  g.fillStyle = '#5a2f16';
+  g.beginPath();
+  g.ellipse(x, y - h * 0.16, h * 0.215, h * 0.11, 0, Math.PI, 0);
+  g.quadraticCurveTo(x + h * 0.08, y - h * 0.1, x, y - h * 0.2);
+  g.quadraticCurveTo(x - h * 0.08, y - h * 0.1, x - h * 0.215, y - h * 0.16);
+  g.fill();
+  for (const s of [-1, 1]) {
+    g.fillStyle = 'rgba(224,72,72,.55)';
+    g.beginPath();
+    g.arc(x + s * h * 0.14, y + h * 0.075, h * 0.05, 0, 7);
+    g.fill();
+    g.fillStyle = '#1d120c';
+    g.beginPath();
+    g.ellipse(x + s * h * 0.088, y - h * 0.01, h * 0.022, h * 0.032, 0, 0, 7);
+    g.fill();
+    g.strokeStyle = '#1d120c';
+    g.lineWidth = h * 0.011;
+    g.beginPath();
+    g.arc(x + s * h * 0.088, y - h * 0.035, h * 0.045, Math.PI * 1.2, Math.PI * 1.8);
+    g.stroke();
+  }
+  g.strokeStyle = '#b3202a';
+  g.lineWidth = h * 0.02;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(x, y + h * 0.085, h * 0.05, 0.35, Math.PI - 0.35);
+  g.stroke();
+};
+const apron: Draw = (g, w, h) => {
+  g.fillStyle = '#1f4f9c';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 10; i++) if (Math.abs((i + 0.5) / 10 - 0.5) > 0.2) flower(g, ((i + 0.5) / 10) * w, h * (i % 2 ? 0.36 : 0.66), h * 0.075, '#f0e4c8');
+  g.fillStyle = '#f5e6c2';
+  g.beginPath();
+  g.ellipse(w / 2, h * 0.44, h * 0.42, h * 0.46, 0, 0, 7);
+  g.fill();
+  for (const a of [0.5, 2.6, -0.7, 3.8]) leaf(g, w / 2, h * 0.44, h * 0.23, a);
+  flower(g, w / 2, h * 0.44, h * 0.19, '#d42c3a');
+  g.fillStyle = '#f2b632';
+  g.fillRect(0, 0, w, h * 0.05);
+  g.fillRect(0, h * 0.93, w, h * 0.07);
+};
+
+/** Muñeca de madera que guarda la bomba. La mitad de arriba salta al disparar. */
+function matryoshka(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const half = (points: [number, number][], draw: Draw) => {
+    const curve = new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))), geo = new THREE.LatheGeometry(curve.getPoints(26), 40).rotateY(Math.PI), { position: p, uv } = geo.attributes;
+    // El dibujo va por altura: los puntos de la curva no están igual de separados.
+    const low = points[0][1], high = points[points.length - 1][1];
+    for (let i = 0; i < p.count; i++) uv.setY(i, (p.getY(i) - low) / (high - low));
+    return mesh(geo, mat({ map: canvasTexture(1024, 384, draw), roughness: 0.28 }));
+  };
+  const lid = new THREE.Group();
+  lid.name = 'tapa';
+  lid.position.y = 0.4;
+  lid.add(half([[0.222, 0], [0.205, 0.08], [0.168, 0.17], [0.176, 0.27], [0.15, 0.37], [0.085, 0.43], [0.001, 0.45]], scarf));
+  g.add(half([[0.17, 0], [0.212, 0.1], [0.232, 0.24], [0.224, 0.4]], apron), lid);
+  g.add(mesh(new THREE.CircleGeometry(0.215, 32).rotateX(-Math.PI / 2), m.tube, 0, 0.36));
+}
+
 const bands = new Map<number, THREE.Material>();
 /** Banda con las pulgadas, para distinguir un mortero de otro. */
 export function dressMortar(g: THREE.Group, caliber: number) {
   let band = bands.get(caliber);
   if (!band) bands.set(caliber, (band = mat({ map: label(512, 128, ['#a81e22', '#6d1016'], `${caliber}"`, '#ffe9b0', undefined, 0.72) })));
   g.getObjectByName('mortero')!.add(mesh(new THREE.CylinderGeometry(0.1135, 0.1135, 0.17, 26, 1, true).rotateY(-Math.PI / 2), band, 0, 0.5));
+}
+
+/** Fila de morteros entre dos largueros, con los tubos ladeados como van a tirar. */
+export function dressRack(g: THREE.Group, rack: number) {
+  const m = M(), { tubes: n } = RACKS[rack], row = new THREE.Group(), wide = rackX(n - 1, n) + 0.16;
+  g.getObjectByName('fila')?.removeFromParent();
+  row.name = 'fila';
+  const at = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const parts: [THREE.BufferGeometry, THREE.Material][] = [
+    [new THREE.CylinderGeometry(0.066, 0.066, 0.6, 18, 1, true).translate(0, 0.35, 0), m.mortar],
+    [new THREE.CylinderGeometry(0.068, 0.068, 0.07, 18, 1, true).translate(0, 0.6, 0), m.red],
+    [new THREE.CircleGeometry(0.064, 16).rotateX(-Math.PI / 2).translate(0, 0.635, 0), m.foil],
+  ];
+  for (const [geometry, material] of parts) {
+    const o = new THREE.InstancedMesh(geometry, material, n);
+    for (let i = 0; i < n; i++) o.setMatrixAt(i, at.compose(new THREE.Vector3(rackX(i, n), 0, 0), q.setFromEuler(e.set(0, 0, -rackLean(i, RACKS[rack]))), one));
+    o.castShadow = true;
+    o.computeBoundingSphere();
+    row.add(o);
+  }
+  for (const z of [-0.09, 0.09]) for (const y of [0.13, 0.4]) row.add(mesh(new THREE.BoxGeometry(wide * 2, 0.07, 0.03), m.bamboo, 0, y, z));
+  for (const s of [-1, 1]) row.add(mesh(new THREE.BoxGeometry(0.05, 0.46, 0.05), m.knot, s * wide, 0.23), mesh(new THREE.BoxGeometry(0.09, 0.05, 0.62), m.knot, s * wide, 0.025));
+  g.add(row);
+}
+
+/** Dos mástiles con tirantes y, entre ellos, la cuerda con los tubos. */
+function bridge(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const { half, top, tubes } = BRIDGE;
+  for (const s of [-1, 1]) {
+    // Entran varios metros en el suelo, para que lleguen al fondo si de ese lado hay agua o el piso baja.
+    g.add(mesh(new THREE.CylinderGeometry(0.055, 0.085, top + 4, 10), m.bamboo, s * half, top / 2 - 2));
+    for (let y = 0.9; y < top; y += 1.2) g.add(mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.05, 10), m.knot, s * half, y));
+    g.add(mesh(new THREE.ConeGeometry(0.16, 0.42, 3).scale(1, 1, 0.12), m.flags[s > 0 ? 0 : 1], s * half, top + 0.2));
+    for (const z of [-1, 1]) rod(g, [s * half, top - 0.5, 0], [s * (half + 0.7), -2, z * 2.6], 0.01, m.stick);
+  }
+  const jets = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 10), m.foil, tubes), at = new THREE.Matrix4();
+  for (let i = 0; i < tubes; i++) {
+    const p = bridgeAt(i), n = bridgeAt(i + 1);
+    jets.setMatrixAt(i, at.makeTranslation(p.x, p.y - 0.12, 0));
+    if (i < tubes - 1) rod(g, [p.x, p.y, 0], [n.x, n.y, 0], 0.014, m.stick);
+  }
+  jets.computeBoundingSphere();
+  g.add(jets);
+  for (const s of [-1, 1]) rod(g, [s * half, top - 0.1, 0], [s * bridgeAt(tubes - 1).x, bridgeAt(0).y, 0], 0.014, m.stick);
 }
 
 /** Distancia de cada tubo de los silbadores al centro. */
@@ -857,6 +1015,15 @@ export function buildModel(type: ItemType): THREE.Group {
       break;
     case 'bomba':
       mortar(g, m);
+      break;
+    case 'matrioska':
+      matryoshka(g, m);
+      break;
+    case 'bateria':
+      dressRack(g, 0);
+      break;
+    case 'puente':
+      bridge(g, m);
       break;
     case 'llorona':
       g.add(mesh(new THREE.BoxGeometry(0.42, 0.26, 0.42), [m.crying, m.crying, m.foil, m.paper, m.crying, m.crying], 0, 0.13));

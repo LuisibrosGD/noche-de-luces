@@ -30,7 +30,7 @@ Casi todo está en tablas con tipos: si falta un dato, `npm run check` dice cuá
 Según el caso:
 
 - Se avienta, y se suelta desde el dron: `THROWABLE` en `models.ts`.
-- Es largo y no cabe en un círculo: `FOOTPRINT` en `models.ts`, como el tapete.
+- Es largo y no cabe en un círculo: `footprintOf` en `models.ts`, como el tapete.
 - No lleva mecha: `electric` en su ficha, como los drones.
 - Lo que arde se mueve de donde está colocado: `it.focus`. Si está en el cielo sin estallar: `it.sky`, para que la repetición lo encuadre.
 - Tiene postes que estorban: `POST_X` en `models.ts`.
@@ -51,6 +51,14 @@ En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existi
 
 Súmala a `CALIBERS` en `src/core/shells.ts`, en orden. Lo demás se calcula solo. No quites una ya publicada: está en los enlaces.
 
+## Una batería
+
+Súmala al final de `RACKS` en `src/core/battery.ts`: su lugar en la lista está en los enlaces. Si dispara de otra manera, su orden va en `rackShots`.
+
+## Un acto del modo relajado
+
+En `src/core/relax.ts`: una función que devuelva sus disparos y cuánto dura, y su turno en `relaxRound`. Las pruebas revisan que quepa en la vista y que no se amontone.
+
 ## Un lugar
 
 1. **`src/world/place.ts`**: agrega su nombre a `PlaceId`.
@@ -66,6 +74,7 @@ Súmala a `CALIBERS` en `src/core/shells.ts`, en orden. Lo demás se calcula sol
    - `standing` son artículos que ya están armados al llegar, como los castillos del pueblo.
    - Si hay mar, `sea` lleva su altura, hasta dónde llega y qué tan quieto está. Si queda debajo de donde se camina, pon también `k.obstacles.waterline`; `bahia.ts` es el ejemplo.
    - Con cerros propios (`createHills`), pon `hills: true` para que el cielo no pinte luces detrás.
+   - `towers` son edificios altos que devuelven los tronidos. Para una ciudad de lejos, `city.ts` tiene ventanas, calles y autos.
    - `leave` se llama al irse: ahí se apaga lo que el lugar tenga sonando.
    - `moods` son valores propios que la repetición debe anotar, como los brincos de la tribuna.
 3. **`src/world/places.ts`**: agrégalo a `PLACES`. El menú lo muestra solo.

@@ -3,18 +3,20 @@
 **Para qué:** vivir la experiencia de encender pirotecnia sin gastar en la real.
 
 **Qué es:** un juego 3D en primera persona, en temporada navideña.
-Hay ocho lugares: calle, plaza, playa, azotea, rancho, estadio, pueblo andino y bahía; tres horas: atardecer, noche y madrugada con neblina;
+Hay nueve lugares: calle, plaza, playa, azotea, rancho, estadio, pueblo andino, bahía y ciudad; tres horas: atardecer, noche y madrugada con neblina;
 y cuatro climas: despejado, viento, llovizna y nieve.
 Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos para alejarse.
 
 **Artículos**, en la barra por categoría:
-- Suelo: volcán, trompo, cascada, tapete de cuetes (truena de punta a punta), humo de colores y bote volador.
+- Suelo: volcán, trompo, cascada, cascada de puente (cortina de 30 metros entre dos postes; en la bahía ya hay una colgada sobre el agua), tapete de cuetes (truena de punta a punta), humo de colores y bote volador.
 - Aire: cohete, cohete con paracaídas (luces que bajan flotando), cometas silbadores (suben en espiral y se cruzan),
   candela romana, torta de varios tiros y globo de Cantoya.
 - Mano: petardo, luz de bengala, paloma y buscapiés.
-- Especiales: castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones
-  (estrella, corazón, árbol, globo y el año que viene). La bomba y los drones se vuelven a cargar solos.
+- Especiales: castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria, bomba matrioska, batería de morteros y show de cien drones
+  (estrella, corazón, árbol, globo y el año que viene). Las dos bombas y los drones se vuelven a cargar solos.
   La bomba es de 3, 4, 5, 6, 7, 8, 10 o 12 pulgadas (tecla C): a más pulgadas, más alto sube, más ancho abre y más truena. Las luces con que cierra caen titilando, como las de la llorona, y se apagan a media altura entre el cielo y los techos: más abajo taparían lo demás. 3 de cada 4 llevan crackers.
+  La matrioska es una muñeca de madera que lanza un estallido dorado; de él salen 7 más chicos, de cada uno 6 y de cada uno de esos 4, que acaban con crackers. Cada familia lleva su color.
+  La batería tiene 5 o 10 tubos y dispara en abanico o en ola con una sola mecha (tecla C): dos pasadas y, al final, todos los tubos a la vez y con crackers.
 - Perú: la llorona (torta de 25 tiros que suben llorando con cola blanca), docena de avellanas, abejitas (giran, despegan y se dispersan),
   rata blanca, mamá rata (levanta polvo y hace brincar a los vecinos), chapana (suelta su hoja de plátano), salva de 21 camaretazos
   y castillo andino (cinco cuerpos que prenden de abajo hacia arriba durante un minuto y cierran con la corona).
@@ -45,6 +47,8 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
   Al llegar ya hay dos castillos armados frente a la iglesia.
 - En la bahía se enciende desde el muelle, una balsa y una lancha amarrada; los vecinos también lanzan desde las suyas.
   El mar lo refleja todo y lo que cae al agua se apaga.
+- La ciudad se ve desde un mirador, entre torres con ventanas prendidas y avenidas con autos. Cada tronido regresa de las torres más cercanas, más tarde y apagado.
+- Modo relajado (tecla Z o desde el menú): el jugador se sienta donde está y el cielo arma un show sin fin, distinto en cada vuelta: calma, juego, calma, juego, cortina, final con crackers y un descanso. Va en pantalla completa, sin barra ni avisos, y no deja que se apague la pantalla. Esc o un clic para levantarse. No se graba en la repetición; la cuenta de Año Nuevo sí aparece.
 - En el estadio la tribuna hace la ola, brinca y ruge con lo que abre en el cielo.
 - Con V se repite el show desde que se encendió la primera mecha (hasta cuatro minutos), con el juego detenido.
 - Show con música: el jugador elige una canción suya y dice en qué segundo luce cada artículo. «Acomodar solo» los reparte sobre los golpes
@@ -56,7 +60,7 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - Hay 12 retos opcionales; no dan ni quitan nada.
 - Muy cerca de un estallido tiembla la pantalla y zumban los oídos, sin daño.
 
-**Menú:** a la vista solo queda lo que se usa cada vez: empezar, lugar, hora y clima. Lo demás va a un clic, en su propia pantalla.
+**Menú:** a la vista solo queda lo que se usa cada vez: empezar, modo relajado, lugar, hora y clima. Lo demás va a un clic, en su propia pantalla.
 Al agregar algo, búscale lugar en una de ellas antes que en el menú.
 
 **Fuera de esta versión:** celular, multijugador, puntaje.

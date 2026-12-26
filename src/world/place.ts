@@ -8,7 +8,7 @@ import type { AnimalKind } from './animals';
 import type { Town } from './town';
 
 export interface Box { x0: number; x1: number; z0: number; z1: number }
-export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea' | 'rancho' | 'estadio' | 'pueblo' | 'bahia';
+export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea' | 'rancho' | 'estadio' | 'pueblo' | 'bahia' | 'ciudad';
 /** Luces fijas que tiene cada lugar. Si cambiara el número, Three.js recompilaría todos los materiales. */
 export const PLACE_LIGHTS = 5;
 
@@ -53,6 +53,8 @@ export interface Place {
   beds: [SoundName, number][];
   /** Cuánto rebota el sonido: 1 es una calle entre casas. */
   echo: number;
+  /** Edificios altos que devuelven cada tronido, ya separado del que llega directo. */
+  towers?: Vec[];
   /** De dónde llegan las campanadas de Año Nuevo. */
   bell: Vec;
   update(time: number, scale: number): void;

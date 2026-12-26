@@ -1,9 +1,9 @@
 /** Artículos por categoría, en el orden en que salen en la barra. */
 export const GROUPS = {
-  suelo: ['volcan', 'trompo', 'cascada', 'tapete', 'humo', 'bote'],
+  suelo: ['volcan', 'trompo', 'cascada', 'puente', 'tapete', 'humo', 'bote'],
   aire: ['cohete', 'paracaidas', 'silbador', 'candela', 'torta', 'cantoya'],
   mano: ['petardo', 'bengala', 'paloma', 'buscapies'],
-  especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'drones'],
+  especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'matrioska', 'bateria', 'drones'],
   peru: ['llorona', 'avellanas', 'abejitas', 'rata', 'mamarata', 'chapana', 'camaretazos', 'castillon'],
   tuyas: ['tuya1', 'tuya2', 'tuya3', 'tuya4', 'tuya5', 'tuya6'],
 } as const;

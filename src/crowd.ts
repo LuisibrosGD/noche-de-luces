@@ -20,7 +20,7 @@ const DRONE = ['¡Un dron, un dron!', '¡Mírenlo, allá va!', '¡Aquí abajo, s
 const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba', 'paracaidas', 'paracaidas', 'silbador', 'humo', 'llorona', 'abejitas', 'avellanas'];
 const SPARKLER = 24;
 /** Lo que presume el tío: solo cosas grandes. */
-const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'barril', 'torta', 'silbador', 'drones', 'llorona', 'mamarata'];
+const SHOWOFF: ItemType[] = ['bomba', 'bomba', 'matrioska', 'barril', 'torta', 'silbador', 'drones', 'llorona', 'mamarata'];
 
 /** Algo encendido: dónde está, a qué altura mirarlo y qué tan lejos conviene estar. */
 type Burning = Threat & { y: number };

@@ -1,3 +1,4 @@
+import { RACKS } from './core/battery';
 import type { Cake } from './core/cake';
 import { GROUP_IDS, groupOf, GROUPS, TUYAS, type GroupId, type ItemType, type TuyaId } from './core/catalog';
 import { THROWABLE } from './items/models';
@@ -25,6 +26,7 @@ export const LOOK: Record<ItemType, [string, string]> = {
   trompo: ['Trompo', icon('<ellipse cx="16" cy="17" rx="7" ry="3.500"/><path d="M9 17v3c0 2 3 3.500 7 3.500s7-1.500 7-3.500v-3M16 23.500V27"/><path d="M4 13c2-4 6-6 11-6M28 20c-1 3-3 5-6 6"/>')],
   paloma: ['Paloma', icon('<path d="M16 11 5 28h22zM16 11v17M10.500 19.500h11"/><path d="M16 11c0-4 2-5 5-5"/><path d="M24 2.500v2.500M27 6h-2.500"/>')],
   cascada: ['Cascada', icon('<path d="M4 29V6M28 29V6M4 8h24"/><path d="M9 12v5M13 12v9M17 12v6M21 12v9M24.500 12v4M9 21v3M17 22v3"/>')],
+  puente: ['Puente', icon('<path d="M3 29V5M29 29V5M3 6c8 3 18 3 26 0"/><path d="M7 11v6M11 12v11M15 12v7M19 12v12M23 11.500v7M26 11v4M7 21v4M15 23v4M23 22v4"/>')],
   castillo: ['Castillo', icon('<path d="m11 29 3-20h4l3 20M12.500 20h7M13.300 14h5.400M16 9V5"/><circle cx="6.500" cy="17" r="3.500"/><circle cx="25.500" cy="17" r="3.500"/><path d="M12 5h8"/>')],
   castillon: ['Castillo andino', icon('<path d="m12 30 2-24h4l2 24M12.500 23h7M13 16h6M13.500 10h5M13 4h6M16 4V1.500"/><circle cx="7" cy="23" r="3"/><circle cx="25" cy="23" r="3"/><path d="M6 14.500h20M7 14.500v4M25 14.500v4"/><circle cx="9" cy="8" r="2.200"/><circle cx="23" cy="8" r="2.200"/>')],
   bote: ['Bote', icon('<path d="M10 14h11v14H10zM10 18h11"/><ellipse cx="15.500" cy="14" rx="5.500" ry="1.800"/><path d="M11 9 9 5M15.500 8.500V3M20 9l2-4"/>')],
@@ -33,6 +35,8 @@ export const LOOK: Record<ItemType, [string, string]> = {
   torito: ['Torito', icon('<path d="M9 11c-4 0-6-3-5-7 1 3 3 4 6 4h12c3 0 5-1 6-4 1 4-1 7-5 7"/><path d="M9 9c0 8 2 13 7 19 5-6 7-11 7-19M13 14v0M19 14v0M13.500 23h5"/>')],
   barril: ['Barril', icon('<path d="M9 14c-2 5-2 9 0 15h14c2-6 2-10 0-15zM7.800 19h16.400M7.800 25h16.400"/><path d="M11 14V8l1-2 1 2v6M15 14V5l1-2 1 2v9M19 14V8l1-2 1 2v6"/>')],
   bomba: ['Bomba', icon('<path d="M12 15h8v13h-8zM7 28h18M12 22l-3 6M20 22l3 6"/><circle cx="16" cy="7" r="3.500"/><path d="M16 3.500c0-1.500 1-2 2.500-2M9 5 7 3.500M9 10l-2 1.500M23 5l2-1.500M23 10l2 1.500"/>')],
+  matrioska: ['Matrioska', icon('<path d="M16 3c-4 0-6 3-6 6.500 0 2 .500 3-1 5.500-3 5-3 10 1 14h12c4-4 4-9 1-14-1.500-2.500-1-3.500-1-5.500C22 6 20 3 16 3z"/><path d="M7.500 19h17M13.500 9v0M18.500 9v0M14.500 12c1 .700 2 .700 3 0"/><path d="m16 22 1 2 2 .200-1.500 1.300.500 2-2-1-2 1 .500-2-1.500-1.300 2-.200z"/>')],
+  bateria: ['Batería', icon('<path d="M3 28h26M5 24h22"/><path d="m5 28-2-10 3.500-.700L8 28M11 28l-.500-11H14l.500 11M17.500 28l.500-11h3.500L21 28M24 28l1.500-10.700 3.500.700L27 28"/><path d="M4 13 2.500 8M12 12l-.500-6M20 12l.500-6M28 13l1.500-5"/>')],
   tapete: ['Tapete', icon('<path d="M3 24h4l2-4h5l2-4h5l2-4h6"/><path d="M8 24v4M12 20v4M17 16v4M21 16v4M26 12v4"/><path d="M5 17 3 15M6 12V9M10 14l2-2M3 12h0"/>')],
   humo: ['Humo', icon('<path d="M12 18h8v11h-8zM12 22h8"/><path d="M16 18c-2-2-7-1-7-5a4 4 0 0 1 4-4c0-4 4-6 7-4 4-1 6 3 4 6 1 4-5 4-8 7z"/>')],
   paracaidas: ['Paracaídas', icon('<path d="M5 13a11 9 0 0 1 22 0c-2-2-5-2-7 0-2-2-6-2-8 0-2-2-5-2-7 0z"/><path d="M5 13l10 12M27 13 17 25M12 13l3.500 12M20 13l-3.500 12"/><circle cx="16" cy="27" r="2"/>')],
@@ -70,6 +74,7 @@ export class Ui implements Hud, Billboard {
   readonly markHour = choice('hour', HOURS, (v) => this.onHour(v));
   readonly markWeather = choice('weather', WEATHERS, (v) => this.onWeather(v));
   readonly play = el<HTMLButtonElement>('play');
+  readonly sit = el<HTMLButtonElement>('sit');
   readonly volume = el<HTMLInputElement>('volume');
   readonly sense = el<HTMLInputElement>('sense');
   private hintBox = el('hint');
@@ -90,6 +95,12 @@ export class Ui implements Hud, Billboard {
 
   /** Pone en la barra las pulgadas de la próxima bomba. */
   nameBomb(caliber: number) { document.querySelector('.slot[data-t="bomba"] span')!.textContent = `Bomba ${caliber}"`; }
+
+  /** Pone en la barra cómo tira la próxima batería. */
+  nameRack(rack: number) {
+    const { tubes, way } = RACKS[rack];
+    document.querySelector('.slot[data-t="bateria"] span')!.textContent = `${way === 'abanico' ? 'Abanico' : 'Ola'} ${tubes}`;
+  }
 
   clock(text: string) {
     const c = el('clock');
@@ -163,6 +174,9 @@ export class Ui implements Hud, Billboard {
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => t.classList.remove('on'), Math.max(1900, text.length * 70));
   }
+
+  /** En el modo relajado solo quedan los avisos y la cuenta de Año Nuevo. */
+  relax(on: boolean) { document.body.classList.toggle('relaxing', on); }
 
   showMenu(on: boolean, paused: boolean) {
     el('menu').hidden = !on;

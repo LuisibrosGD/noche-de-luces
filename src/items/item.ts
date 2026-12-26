@@ -4,14 +4,15 @@ import type { Vec } from '../core/ballistics';
 import type { LoopHandle } from '../engine/audio';
 import { castillo, castillon } from './castle';
 import { bang, candela, cohete, torta, tuya, volcan } from './effects';
-import { buscapies, cascada, trompo } from './ground';
+import { buscapies, cascada, puente, trompo } from './ground';
 import { type Cake } from '../core/cake';
+import { RACKS } from '../core/battery';
 import { type Caliber, CLASSIC, shellOf } from '../core/shells';
-import { buildModel, dressCake, dressMortar, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
+import { buildModel, dressCake, dressMortar, dressRack, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
 import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
-import { barril, bomba, loadShell } from './big';
+import { barril, bateria, bomba, loadShell, matrioska } from './big';
 import { abejitas, avellanas, camaretazos, chapana, llorona, mamarata, rata } from './peru';
 import { bote, cantoya, pinata, torito } from './toys';
 
@@ -25,7 +26,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   petardo: (it) => bang(it, 1),
   paloma: (it) => bang(it, 2.6),
   bengala: (it) => it.spend(),
-  volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito, barril, bomba,
+  volcan, cohete, candela, torta, buscapies, trompo, cascada, puente, castillo, bote, cantoya, pinata, torito, barril, bomba, matrioska, bateria,
   paracaidas, silbador, tapete, humo, drones,
   llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos, castillon,
   tuya1: tuya, tuya2: tuya, tuya3: tuya, tuya4: tuya, tuya5: tuya, tuya6: tuya,
@@ -49,7 +50,24 @@ export function fuseSpit(show: Show, p: Vec, dt: number, strength = 1) {
   }
 }
 
+/** Lo que distingue a uno de otro del mismo tipo. */
+export interface Make {
+  /** Receta, si es una torta del jugador. */
+  cake?: Cake | null;
+  /** Pulgadas, si es una bomba. */
+  caliber?: Caliber | null;
+  /** Cuál de `RACKS`, si es una batería. */
+  rack?: number | null;
+}
+
 export type State = 'idle' | 'fuse' | 'active' | 'spent';
+
+/** Cómo se llama, con lo que lo distingue de otros iguales. */
+export function nameOf(type: ItemType, { cake, caliber, rack }: Make) {
+  if (type === 'bomba') return `Bomba de ${caliber ?? CLASSIC} pulgadas`;
+  if (type === 'bateria') return `Batería de ${RACKS[rack ?? 0].tubes} en ${RACKS[rack ?? 0].way}`;
+  return cake?.name ?? SPECS[type].name;
+}
 
 /** Un artículo desde que se coloca, o se enciende en la mano, hasta que se apaga. */
 export class Item {
@@ -89,20 +107,24 @@ export class Item {
   private since = 0;
   private hiss: LoopHandle | null = null;
   private spin = 0;
-  /** Pulgadas, si es una bomba. */
+  readonly cake: Cake | null;
   readonly caliber: Caliber | null;
+  readonly rack: number | null;
   /** Qué tan grande es respecto a su modelo. */
   readonly size: number;
 
-  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, /** Receta, si es una torta del jugador. */ readonly cake: Cake | null = null, caliber: Caliber = CLASSIC) {
+  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, { cake = null, caliber, rack }: Make = {}) {
     const spec = SPECS[type];
     this.group.position.set(position.x, position.y, position.z);
     this.group.rotation.y = yaw;
-    this.caliber = type === 'bomba' ? caliber : null;
+    this.cake = cake;
+    this.caliber = type === 'bomba' ? caliber ?? CLASSIC : null;
+    this.rack = type === 'bateria' ? rack ?? 0 : null;
     this.size = this.caliber ? shellOf(this.caliber).tube : 1;
     this.group.scale.setScalar(this.size);
     this.group.add(buildModel(type));
     if (this.caliber) dressMortar(this.group, this.caliber);
+    if (this.rack) dressRack(this.group, this.rack);
     if (isRocket(type)) this.group.add(rocketBody(type));
     if (type === 'humo') paintCan(this.group, id);
     if (cake) dressCake(this.group, cake);
@@ -118,7 +140,7 @@ export class Item {
   }
 
   get spec() { return SPECS[this.type]; }
-  get name() { return this.caliber ? `Bomba de ${this.caliber} pulgadas` : this.cake?.name ?? this.spec.name; }
+  get name() { return nameOf(this.type, this); }
   /** Radio que ocupa en el suelo. */
   get room() { return this.spec.room * this.size; }
 
@@ -241,7 +263,7 @@ export class Item {
     this.state = 'idle';
     this.fuse.visible = !this.spec.electric;
     this.fuse.geometry.setDrawRange(0, Infinity);
-    loadShell(this);
+    if (this.type === 'bomba') loadShell(this);
   }
 
   spend() {

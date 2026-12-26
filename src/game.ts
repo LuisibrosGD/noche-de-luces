@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { FuseNetwork, type Link } from './core/fuseNetwork';
 import { Hands } from './hands';
-import { fuseSpit, Item } from './items/item';
+import { fuseSpit, Item, type Make, nameOf } from './items/item';
 import type { Vec } from './core/ballistics';
 import type { Threat } from './core/crowdRules';
 import { flyCan } from './items/toys';
 import { type Cake, STARTERS } from './core/cake';
+import { turnRack } from './core/battery';
 import { CALIBERS, type Caliber, CLASSIC, shellOf, turnCaliber } from './core/shells';
 import { isTuya, TUYAS, TYPES, type ItemType } from './core/catalog';
 import type { Plan } from './core/plan';
 import { any } from './items/palette';
-import { buildModel, BULK, FOOTPRINT, isRocket, POST_X, rocketBody, SPECS, THROWABLE } from './items/models';
+import { buildModel, BULK, dressRack, footprintOf, isRocket, POST_X, rocketBody, SPECS, THROWABLE } from './items/models';
 import { randomKind, type Show } from './items/show';
 import type { Player } from './player';
 
@@ -67,6 +68,13 @@ export class Game {
   cakes: Cake[] = STARTERS;
   /** Pulgadas de la próxima bomba que coloque el jugador. */
   caliber: Caliber = CLASSIC;
+  /** Modelo de la próxima batería, según `RACKS`. */
+  private model = 0;
+  get rack() { return this.model; }
+  set rack(v: number) {
+    this.model = v;
+    dressRack(this.ghosts.get('bateria')!, v);
+  }
   /** Cómo estaba todo justo antes de encender el último show, para volver a armarlo o compartirlo. */
   before: Layout | null = null;
 
@@ -114,29 +122,34 @@ export class Game {
       return;
     }
     if (!this.spot) return this.hud.toast('Mira al suelo para colocarlo');
-    if (!this.spot.ok) return this.hud.toast('Aquí no cabe');
+    if (!this.spot.ok) return this.hud.toast(this.selected === 'puente' ? 'Mide 30 metros y aquí no cabe: busca un lugar abierto o gira' : 'Aquí no cabe');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: enciende algunos o limpia con R');
     this.put(this.selected, this.spot.p, this.player.yaw);
     this.show.audio.play('step', this.spot.p, { gain: 0.5, rate: 1.6, echo: 0 });
   }
 
-  private put(type: ItemType, p: Vec, yaw: number, cake: Cake | null = isTuya(type) ? structuredClone(this.cakes[TUYAS.indexOf(type)]) : null, caliber: Caliber = this.caliber) {
-    const item = new Item(this.nextId++, type, p, yaw, this.show, cake, caliber);
+  private put(type: ItemType, p: Vec, yaw: number, make: Make = this.make(type)) {
+    // La receta se copia: cambiarla después en el taller no debe alterar lo ya colocado.
+    const item = new Item(this.nextId++, type, p, yaw, this.show, { ...make, cake: make.cake && structuredClone(make.cake) });
     this.items.set(item.id, item);
     this.world.add(item.group);
     return item;
   }
 
-  /** Nombre de lo elegido; las tortas propias llevan el que les puso el jugador. */
-  private get chosen() { return this.selected === 'bomba' ? `Bomba de ${this.caliber} pulgadas` : isTuya(this.selected) ? this.cakes[TUYAS.indexOf(this.selected)].name : SPECS[this.selected].name; }
+  /** Cómo quiere el jugador lo que coloque de ese tipo. */
+  private make(type: ItemType): Make {
+    return { cake: isTuya(type) ? this.cakes[TUYAS.indexOf(type)] : null, caliber: this.caliber, rack: this.rack };
+  }
 
   /** Cuánto crece o encoge lo elegido respecto a su modelo. */
   private get size() { return this.selected === 'bomba' ? shellOf(this.caliber).tube : 1; }
 
-  /** Cambia las pulgadas de la próxima bomba; false si lo elegido no es una bomba. */
+  /** Cambia las pulgadas de la próxima bomba o el modelo de la próxima batería; false si lo elegido no tiene opciones. */
   resize(by: number) {
-    if (this.selected !== 'bomba' || this.remote) return false;
-    this.caliber = turnCaliber(this.caliber, by);
+    if (this.remote) return false;
+    if (this.selected === 'bomba') this.caliber = turnCaliber(this.caliber, by);
+    else if (this.selected === 'bateria') this.rack = turnRack(this.rack, by);
+    else return false;
     this.show.audio.play('click', this.show.eye, { gain: 0.4, rate: 1.3 });
     return true;
   }
@@ -159,7 +172,7 @@ export class Game {
   layout(): Layout {
     const all = this.ready, at = new Map(all.map((i, n) => [i.id, n])), r = (v: number) => Math.round(v * 100) / 100;
     return {
-      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake, ...(i.caliber && { caliber: i.caliber }) })),
+      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake, ...(i.caliber && { caliber: i.caliber }), ...(i.rack !== null && { rack: i.rack }) })),
       links: this.net.links.flatMap((l) => (at.has(l.a) && at.has(l.b) ? [[at.get(l.a)!, at.get(l.b)!] as [number, number]] : [])),
     };
   }
@@ -168,7 +181,7 @@ export class Game {
   load(l: Layout) {
     this.clear();
     const made = l.items.slice(0, MAX_ITEMS).map((i) => {
-      const item = this.put(i.type, { x: i.x, y: this.show.place.height(i.x, i.z), z: i.z }, i.yaw, i.cake, i.caliber ?? CLASSIC);
+      const item = this.put(i.type, { x: i.x, y: this.show.place.height(i.x, i.z), z: i.z }, i.yaw, i);
       item.cue = i.cue;
       return item;
     });
@@ -238,18 +251,19 @@ export class Game {
 
   /** Cabe algo de ese radio ahí. */
   vacant(x: number, z: number, room: number) {
-    return [...this.items.values()].every((i) => i.state === 'spent' || i.held || this.footprint(i.type, i.group.position, i.group.rotation.y).every((f) => Math.hypot(f.x - x, f.z - z) > i.room + room));
+    return [...this.items.values()].every((i) => i.state === 'spent' || i.held || this.footprint(i.type, i.group.position, i.group.rotation.y, i.rack ?? 0).every((f) => Math.hypot(f.x - x, f.z - z) > i.room + room));
   }
 
   /** Puntos del suelo que ocupa; el tapete es largo y no basta con su centro. */
-  private footprint(type: ItemType, p: { x: number; z: number }, yaw: number) {
-    return (FOOTPRINT[type] ?? [0]).map((d) => ({ x: p.x - Math.sin(yaw) * d, z: p.z - Math.cos(yaw) * d }));
+  private footprint(type: ItemType, p: { x: number; z: number }, yaw: number, rack: number) {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    return footprintOf(type, rack).map(([side, d]) => ({ x: p.x + c * side - s * d, z: p.z - s * side - c * d }));
   }
 
   /** Un vecino coloca y enciende algo suyo. */
   lend(type: ItemType, x: number, z: number) {
     if (this.items.size >= MAX_ITEMS) return;
-    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show, null, any(CALIBERS));
+    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show, { caliber: any(CALIBERS) });
     item.owner = 'vecino';
     this.items.set(item.id, item);
     this.world.add(item.group);
@@ -299,6 +313,14 @@ export class Game {
       if (i.state !== 'fuse' && i.state !== 'active') continue;
       // Los dulces ya no asustan a nadie, ni el globo que va por el cielo.
       if (i.extras.length || i.group.position.y > 3) continue;
+      // La cortina asusta en todo su ancho, no solo al centro.
+      if (i.type === 'puente') {
+        for (let x = -POST_X.puente!; x <= POST_X.puente!; x += 5) {
+          const p = i.world(x, 0, 0);
+          out.push({ x: p.x, z: p.z, r: i.spec.scare, y: 5 });
+        }
+        continue;
+      }
       const at = i.focus ?? i.group.position;
       out.push({ x: at.x, z: at.z, r: i.spec.scare * i.size, y: i.type === 'castillo' ? 4 : i.type === 'castillon' ? 6 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
     }
@@ -385,7 +407,6 @@ export class Game {
   // --- Cada cuadro ---
 
   update(dt: number) {
-    const { show } = this;
     this.aim();
     this.light(dt);
 
@@ -398,6 +419,31 @@ export class Game {
       this.carried.carry(p, q);
     }
 
+    this.tend(dt);
+
+    if (this.carried && this.carried.state !== 'fuse') {
+      this.carried.held = false;
+      this.carried = null;
+      this.hud.toast('¡Te ganó la mecha! Suéltalo antes');
+    }
+    this.player.extra = [...this.items.values()].flatMap((i) => {
+      const { x, z } = i.group.position;
+      if (i.rack !== null) return this.footprint(i.type, i.group.position, i.group.rotation.y, i.rack).map((p) => ({ x0: p.x - 0.16, x1: p.x + 0.16, z0: p.z - 0.16, z1: p.z + 0.16 }));
+      const wide = (BULK[i.type] ?? 0) * i.size;
+      if (wide) return [{ x0: x - wide, x1: x + wide, z0: z - wide, z1: z + wide }];
+      const post = POST_X[i.type];
+      if (!post) return [];
+      return [-post, post].map((s) => {
+        const p = i.world(s, 0, 0);
+        return { x0: p.x - 0.06, x1: p.x + 0.06, z0: p.z - 0.06, z1: p.z + 0.06 };
+      });
+    });
+    this.updateHint();
+  }
+
+  /** Lo encendido sigue su curso, haya o no alguien jugando. */
+  tend(dt: number) {
+    const { show } = this;
     for (const id of this.net.update(show.now)) if (this.items.get(id)?.ignite()) this.started();
     this.burnCords(dt);
     for (const i of [...this.items.values()]) {
@@ -410,24 +456,6 @@ export class Game {
     this.current = null;
     show.actor = 'jugador';
     this.tally();
-
-    if (this.carried && this.carried.state !== 'fuse') {
-      this.carried.held = false;
-      this.carried = null;
-      this.hud.toast('¡Te ganó la mecha! Suéltalo antes');
-    }
-    this.player.extra = [...this.items.values()].flatMap((i) => {
-      const { x, z } = i.group.position;
-      const wide = (BULK[i.type] ?? 0) * i.size;
-      if (wide) return [{ x0: x - wide, x1: x + wide, z0: z - wide, z1: z + wide }];
-      const post = POST_X[i.type];
-      if (!post) return [];
-      return [-post, post].map((s) => {
-        const p = i.world(s, 0, 0);
-        return { x0: p.x - 0.06, x1: p.x + 0.06, z0: p.z - 0.06, z1: p.z + 0.06 };
-      });
-    });
-    this.updateHint();
   }
 
   /** Decide a qué apunta el jugador: un artículo cercano o un lugar en el suelo. */
@@ -453,7 +481,7 @@ export class Game {
       p.y = this.show.place.height(p.x, p.z);
       const room = SPECS[this.selected].room * this.size;
       const m = Math.max(0.2, room);
-      const spots = this.footprint(this.selected, p, this.player.yaw);
+      const spots = this.footprint(this.selected, p, this.player.yaw, this.rack);
       const free = !this.show.place.solids.some((b) => spots.some((s) => s.x > b.x0 - m && s.x < b.x1 + m && s.z > b.z0 - m && s.z < b.z1 + m));
       const clear = spots.every((s) => this.vacant(s.x, s.z, room));
       this.spot = { p, ok: free && clear, taken: !clear };
@@ -542,7 +570,7 @@ export class Game {
     }
     if (t) {
       return this.hud.hint(
-        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake || t.caliber ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
+        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake || t.caliber || t.rack !== null ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
         this.held / HOLD,
       );
     }
@@ -553,8 +581,8 @@ export class Game {
     }
     if (this.spot?.taken) return this.hud.hint('Acércate para encenderlo');
     const toss = THROWABLE.includes(this.selected) ? `Mantén ${key('F')} para encender y aventar` : '';
-    const put = this.spot ? `${key('Clic')} coloca: ${this.chosen}` : '';
-    const size = this.selected === 'bomba' ? `${key('C')} cambia el tamaño` : '';
+    const put = this.spot ? `${key('Clic')} coloca: ${nameOf(this.selected, this.make(this.selected))}` : '';
+    const size = this.selected === 'bomba' ? `${key('C')} cambia el tamaño` : this.selected === 'bateria' ? `${key('C')} cambia los tubos` : '';
     this.hud.hint([put, size, toss].filter(Boolean).join(' · '));
   }
 

@@ -1,30 +1,15 @@
 import * as THREE from 'three';
 import { pick, range } from '../core/random';
+import { cityStreets, cityWindows } from './city';
 import { FAIRY } from './fairyLights';
 import { Kit, T, V } from './kit';
 import type { Place } from './place';
-import { canvasTexture, concrete } from './textures';
+import { concrete } from './textures';
 
 const HX = 8, HZ = 7;
 const GROUND = -17;
 /** Azoteas de enfrente donde también hay fiesta: x, z, medio ancho, medio fondo y altura. */
 const ROOFS: [number, number, number, number, number][] = [[17.5, -3, 6, 7, -0.6], [-1, -21, 8, 5.5, -1.6]];
-
-/** Ventanas de edificio: 8 × 8 departamentos, unos con la luz prendida. */
-function windows(k: Kit) {
-  return canvasTexture(512, 512, (g, w) => {
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, w, w);
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-      const lit = k.r() < 0.42;
-      const tone = pick(k.r, ['255,176,96', '255,200,130', '255,226,180', '160,195,255']);
-      g.fillStyle = lit ? `rgba(${tone},${range(k.r, 0.35, 1)})` : '#070a10';
-      g.fillRect(i * 64 + 14, j * 64 + 14, 36, 34);
-      g.fillStyle = '#000';
-      g.fillRect(i * 64 + 31, j * 64 + 14, 2, 34);
-    }
-  });
-}
 
 function parapet(k: Kit, x: number, z: number, hx: number, hz: number, y: number, color: string) {
   const { b } = k;
@@ -165,28 +150,11 @@ export function createAzotea(): Place {
     }
     if (y > 8) b.add('glow', new THREE.SphereGeometry(0.3, 8, 6), '#ff2a1a', T(cx, y + 1.2, cz), 3);
   }
-  const streets = new THREE.Mesh(
-    new THREE.PlaneGeometry(330, 330).rotateX(-Math.PI / 2).translate(0, GROUND, 0),
-    new THREE.MeshBasicMaterial({ map: canvasTexture(512, 512, (g, w) => {
-      g.fillStyle = '#0b090c';
-      g.fillRect(0, 0, w, w);
-      for (const v of [0, 1]) for (let i = 0; i < 2; i++) {
-        const at = i * 256 + 128;
-        const gr = v ? g.createLinearGradient(at - 26, 0, at + 26, 0) : g.createLinearGradient(0, at - 26, 0, at + 26);
-        gr.addColorStop(0, 'rgba(255,140,50,0)');
-        gr.addColorStop(0.5, 'rgba(255,150,60,.42)');
-        gr.addColorStop(1, 'rgba(255,140,50,0)');
-        g.fillStyle = gr;
-        g.fillRect(v ? at - 26 : 0, v ? 0 : at - 26, v ? 52 : w, v ? w : 52);
-      }
-    }) }),
-  );
-  (streets.material as THREE.MeshBasicMaterial).map!.repeat.set(11, 11);
-  group.add(streets);
+  group.add(cityStreets(GROUND));
 
   const far = 90;
   solids.push({ x0: -far, x1: -HX, z0: -far, z1: far }, { x0: -far, x1: far, z0: HZ, z1: far });
-  k.windows = windows(k);
+  k.windows = cityWindows(r);
   const on = (px: number, pz: number) => ROOFS.find(([a, c, hx, hz]) => Math.abs(px - a) < hx && Math.abs(pz - c) < hz);
   return k.finish({
     id: 'azotea',

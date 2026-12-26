@@ -66,7 +66,7 @@ export class Show {
     this.place = place;
     this.sparks.world = place.obstacles;
     this.sparks.uniforms.uFloor.value = place.floor;
-    this.audio.scene(place.beds, place.echo);
+    this.audio.scene(place.beds, place.echo, place.towers);
   }
 
   record(id: ChallengeId, value: number, it?: Item) {
