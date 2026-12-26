@@ -108,7 +108,7 @@ export function cascada(it: Item) {
   const LIFE = 24;
   const SPREAD = 1.6; // segundos que tarda el fuego en ir del centro a las puntas
   const mid = it.world(0, 2.7, 0);
-  const loop = show.audio.loop('hiss', mid, 1.1, 0.62, 10);
+  const loop = show.audio.loop('fountain', mid, 0.8, 0.75, 10);
   it.stopEffect = () => loop.stop();
   let debt = 0;
   it.effect = (t, dt) => {

@@ -88,7 +88,9 @@ En `src/core/tape.ts`: nombre en `CAMERAS`, distancia y altura en `RIGS` y turno
 
 ## Un sonido
 
-En `src/engine/audio.ts`: nombre en `SoundName` y receta en `recipes` (segundos que dura y función que calcula cada muestra). Si es ruido continuo, agrégalo a `SEAMED` para que no chasquee al repetirse.
+**Grabado:** nombre en `RECORDED` de `src/engine/takes.ts` y sus recortes en `tools/sonidos.py`; los pasos están en [sonidos.md](sonidos.md). Si se repite hasta que algo lo apague, va también en `ENDLESS`.
+
+**Por código:** en `src/engine/audio.ts`, nombre en `Made` y receta en `recipes` (segundos que dura y función que calcula cada muestra). Si es ruido continuo, agrégalo a `SEAMED` para que no chasquee al repetirse.
 
 ## Una figura en el cielo
 

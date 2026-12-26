@@ -54,7 +54,7 @@ export function volcan(it: Item) {
   const p = it.world(0, 0.32, 0);
   const main = any(VIVID);
   it.group.add(scorch(0.9));
-  const hiss = show.audio.loop('hiss', p, 1.15, 0.78, 9);
+  const hiss = show.audio.loop('fountain', p, 0.95, 0.9, 9);
   it.stopEffect = () => hiss.stop();
   let debt = 0;
   it.effect = (t, dt) => {
@@ -192,7 +192,7 @@ export function candela(it: Item) {
   fire(it, shots, (i) => {
     const from = it.world(0, 0.73, 0);
     const color = VIVID[(i * 3 + it.id) % VIVID.length];
-    show.audio.play('thump', from, { gain: 0.8, rate: 1.35, reach: 16 });
+    show.audio.play('shot', from, { gain: 0.95, rate: 1.1, reach: 18 });
     comet(it, from, aim(it, shots[i].tilt), 27, 1.15, color, 0.2, (p) => {
       for (let k = 0; k < (shots[i].finale ? 70 : 28); k++) {
         const a = Math.random() * 7, y = rnd(-1, 1), r = Math.sqrt(1 - y * y), s = rnd(5, 9);

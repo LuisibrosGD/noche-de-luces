@@ -250,7 +250,7 @@ export function torito(it: Item) {
     if (due > shots && left > 1.5) {
       shots = due;
       const from = bull.localToWorld(new THREE.Vector3(0, 0.45, 0));
-      show.audio.play('thump', from, { gain: 0.8, rate: 1.4, reach: 16 });
+      show.audio.play('shot', from, { gain: 0.95, rate: 1.1, reach: 18 });
       comet(it, from, new THREE.Vector3(rnd(-0.12, 0.12), 1, rnd(-0.12, 0.12)).normalize(), 25, 1.05, any(VIVID), 0.18, (q) => {
         const c = any(VIVID);
         for (let k = 0; k < 40; k++) {

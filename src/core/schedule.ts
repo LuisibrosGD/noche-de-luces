@@ -64,7 +64,7 @@ export function lloronaShots(r: Rng): Shot[] {
     const pair = i >= 10, finale = i >= 20;
     const tilt = finale ? (i - 22) * 0.15 : pair ? (i % 2 ? 0.13 : -0.13) + range(r, -0.03, 0.03) : range(r, -0.07, 0.07);
     shots.push({ at, tilt, finale });
-    at += finale ? 0.09 : pair ? (i % 2 ? 1.5 : 0.22) : range(r, 1, 1.25);
+    at += finale ? 0.09 : pair ? (i % 2 ? 1.5 : 0.22) : range(r, 1.2, 1.5);
     if (i === 19) at += 0.5;
   }
   return shots;

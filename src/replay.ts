@@ -247,7 +247,7 @@ export class Replay {
   private sound(e: SoundEvent) {
     const { audio } = this.show;
     if (e.kind === 'play') audio.play(e.name, e.p, e.o);
-    else if (e.kind === 'loop') this.loops.set(e.id, audio.loop(e.name, e.p, e.gain, e.rate, e.reach));
+    else if (e.kind === 'loop') this.loops.set(e.id, audio.loop(e.name, e.p, e.gain, e.rate, e.reach, e.take));
     else if (e.kind === 'move') this.loops.get(e.id)?.move(e.p);
     else if (e.kind === 'level') this.loops.get(e.id)?.level(e.v);
     else this.loops.get(e.id)?.stop();

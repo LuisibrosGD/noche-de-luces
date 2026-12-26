@@ -1,10 +1,11 @@
 # Noche de Luces
 
-Simulador de pirotecnia en primera persona, en el navegador. TypeScript estricto, Three.js, Vite, Vitest. Sin archivos de imagen ni de sonido: todo se genera por código.
+Simulador de pirotecnia en primera persona, en el navegador. TypeScript estricto, Three.js, Vite, Vitest. Sin archivos de imagen: todo se dibuja por código. La pirotecnia y las alarmas de los autos suenan con grabaciones CC0 de `src/sounds`; los demás sonidos se generan por código.
 
 - Juego publicado: https://luisibrosgd.github.io/noche-de-luces/
 - Qué es y qué reglas sigue: [docs/diseno.md](docs/diseno.md)
 - Cómo funciona por dentro: [docs/arquitectura.md](docs/arquitectura.md)
+- De dónde salen los sonidos y con qué licencia: [docs/sonidos.md](docs/sonidos.md)
 - Cómo agregar un artículo, lugar, vecino, reto, clima, hora, cámara o sonido: [docs/ampliar.md](docs/ampliar.md)
 
 ## Comandos
@@ -43,6 +44,7 @@ Antes de dar algo por terminado: `npm test`, `npm run build` y verlo en el naveg
 - **Lo que un artículo saque de su grupo** va en `it.extras`, y lo que suene en bucle se apaga en `it.stopEffect`; si no, se queda al limpiar con R.
 - **La repetición mueve los objetos originales** y los regresa con `stash`. Lo que cambie la escena fuera de `game.world`, `crowd.group`, chispas, humo, luces y audio no se graba. Las ayudas que solo ve el jugador van en `game.tools`.
 - **La niebla nunca se quita**, solo baja a densidad cero; los materiales aditivos llevan `fog: false`.
+- **Solo grabaciones CC0**, anotadas en `docs/sonidos.md`; una prueba lo revisa. Los MP3 de `src/sounds` los hace `tools/sonidos.py`, no se editan a mano.
 - El sonido de fondo del lugar se pide en `beds`; el del clima, en `weather.ts`. No se mezclan.
 
 ## Publicar

@@ -70,14 +70,15 @@ export function llorona(it: Item) {
       const { tilt, finale } = shots[i], color = VIVID[(i * 3 + it.id) % VIVID.length];
       const from = it.world(((i % 5) - 2) * 0.074, 0.28, (Math.floor(i / 5) - 2) * 0.074);
       const dir = new THREE.Vector3(Math.sin(tilt), Math.cos(tilt), rnd(-0.05, 0.05)).normalize().applyQuaternion(it.group.quaternion);
-      const phase = rnd(0, 7), wind = { ...WIND }, life = rnd(1.95, 2.1);
+      const phase = rnd(0, 7), wind = { ...WIND }, life = rnd(2.35, 2.6);
       show.audio.play('thump', from, { gain: 0.9, rate: 1.25, reach: 20, echo: 0.4 });
       show.flare(from, mul(C.plata, 3), 0.8, 0.08);
       show.lights.flash({ x: from.x, y: from.y + 0.4, z: from.z }, C.plata, 80, 0.3, show.now);
       show.puffs(from, 3, { spread: 0.08, speed: 0.7, size: 0.18, grow: 0.4, alpha: 0.24, life: 3 });
       flock.add({
         life,
-        loop: show.audio.loop('wail', from, finale ? 0.36 : 0.55, rnd(0.92, 1.14), 42),
+        // La toma dura 2.9 s: más rápido, se acabaría antes de reventar.
+        loop: show.audio.loop('wail', from, finale ? 0.36 : 0.55, rnd(0.96, 1.05), 42),
         where: (s) => {
           const sway = 0.5 * Math.min(1, s);
           return from.clone().addScaledVector(dir, 37 * s - 7 * s * s)

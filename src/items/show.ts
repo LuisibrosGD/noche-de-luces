@@ -210,7 +210,7 @@ export class Show {
     this.flare(p, mul(glow, 0.22 * dim * dim), 24 * Math.min(q, 1.9), 0.4);
     this.lights.burst(p, mul(glow, 1), 2.6 * Math.min(1.1, q), fade, now);
     this.puffs(p, Math.round(12 * q), { spread: 6 * q, speed: 6 * q, size: 5 * q, grow: 1.5, alpha: 0.16, life: 6 });
-    this.audio.play('boom', p, { gain: 1.25 * Math.min(q, 1.7), rate: Math.max(0.62, 1.25 - 0.25 * scale), reach: 90, echo: 0.6 });
+    this.audio.play('boom', p, { gain: 2.1 * Math.min(q, 1.7), rate: Math.max(0.62, 1.2 - 0.25 * scale), reach: 90, echo: 0.8 });
     this.blast(p, 14 * Math.min(scale, 3.6));
     this.onSky.forEach((f) => f(p, scale));
   }

@@ -51,4 +51,6 @@ npm test
 npm run build
 ```
 
+La pirotecnia y las alarmas de los autos suenan con grabaciones reales de dominio público (CC0): [de dónde salen](docs/sonidos.md).
+
 Cada cambio en `main` se prueba y se publica solo en github.io. Más en [diseño](docs/diseno.md), [arquitectura](docs/arquitectura.md) y [cómo ampliarlo](docs/ampliar.md).

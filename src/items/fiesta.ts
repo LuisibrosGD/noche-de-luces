@@ -185,7 +185,7 @@ function crack(show: Show, p: Vec, power: number, i: number) {
     show.sparks.emit({ p, v: { x: Math.cos(a) * Math.cos(e) * s, y: Math.sin(e) * s, z: Math.sin(a) * Math.cos(e) * s }, birth: show.now, life: rnd(0.12, 0.5), color: mul(C.dorado, 4), color2: mul(C.brasa, 2), size: 0.024, drag: 4, trail: 0.05 });
   }
   if (i % 2) show.puffs(p, 2, { spread: 0.2, speed: 0.9, size: 0.34, grow: 0.5, alpha: 0.26, life: 5 });
-  show.audio.play('bang', p, { gain: 1.5 * q, rate: rnd(1.5, 2.1), reach: 24, echo: 0.55 });
+  show.audio.play('snap', p, { gain: 2.1 * q, rate: rnd(0.9, 1.25), reach: 24, echo: 0.55 });
   if (i % 4 === 0) show.blast(p, power);
 }
 
@@ -195,7 +195,7 @@ export function humo(it: Item) {
   const LIFE = 26;
   const color = SMOKES[it.id % SMOKES.length];
   const p = it.world(0, 0.2, 0);
-  const hiss = show.audio.loop('hiss', p, 0.5, 0.6, 6);
+  const hiss = show.audio.loop('fountain', p, 0.22, 0.6, 6);
   it.stopEffect = () => hiss.stop();
   let debt = 0;
   it.effect = (t, dt) => {

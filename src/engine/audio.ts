@@ -1,16 +1,17 @@
 import type { Vec } from '../core/ballistics';
 import { soundDelay } from '../core/hearing';
+import { decodeTakes, ENDLESS, RECORDED, trimmed, type Recorded } from './takes';
 
-export type SoundName =
-  | 'boom' | 'bang' | 'pop' | 'thump' | 'whistle' | 'crackle' | 'launch' | 'hiss' | 'crickets' | 'step' | 'crunch' | 'click'
-  | 'whizz' | 'alarm' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
-  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'squeal' | 'wail' | 'buzz' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
+type Made =
+  | 'crickets' | 'step' | 'crunch' | 'click' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
+  | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
+export type SoundName = Made | Recorded;
 
 const noise = () => Math.random() * 2 - 1;
 type Synth = (t: number) => number;
 
-/** Recetas de cada sonido: segundos que dura y función que calcula cada muestra. */
-function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
+/** Recetas de lo que se genera por código: segundos que dura y función que calcula cada muestra. */
+function recipes(rate: number): Record<Made, [number, () => Synth]> {
   const lowpass = () => {
     let y = 0, last = 0, k = 0;
     return (x: number, hz: number) => {
@@ -91,21 +92,6 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
         return lp(noise(), 500 + 3600 * wave) * (0.16 + 1.1 * wave) + low(noise(), 1700) * back * 0.55;
       };
     }],
-    whizz: [1.6, () => {
-      const a = tone(), lp = lowpass();
-      return (t) => {
-        const w = Math.sin((t / 1.6) * Math.PI * 2);
-        const n = noise();
-        return (a(1250 + 260 * w) * 0.22 + (n - lp(n, 1500)) * 0.4) * (0.6 + 0.4 * Math.sin((t / 1.6) * Math.PI * 2 * 44));
-      };
-    }],
-    alarm: [1.2, () => {
-      const a = tone(), b = tone();
-      return (t) => {
-        const hz = t % 0.6 < 0.3 ? 960 : 720;
-        return Math.tanh((a(hz) + 0.35 * b(hz * 3)) * 1.4) * 0.5;
-      };
-    }],
     bark: [0.34, () => {
       const m = [band(620, 130), band(1250, 200), band(2500, 350)];
       let ph = 0;
@@ -183,89 +169,6 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
         return f(noise()) * e;
       };
     }],
-    boom: [2.8, () => {
-      const lp = lowpass(), lp2 = lowpass(), sub = tone();
-      return (t) => Math.tanh(
-        lp2(lp(noise(), 90 + 2600 * Math.exp(-t * 9)), 3000) * 3.2 * Math.exp(-t * 2.3) +
-        sub(34 + 60 * Math.exp(-t * 7)) * 0.9 * Math.exp(-t * 3) +
-        noise() * 0.7 * Math.exp(-t * 70));
-    }],
-    bang: [1.1, () => {
-      const lp = lowpass(), sub = tone();
-      return (t) => Math.tanh(
-        noise() * 2.6 * Math.exp(-t * 55) +
-        lp(noise(), 200 + 5000 * Math.exp(-t * 14)) * 2.4 * Math.exp(-t * 7) +
-        sub(45 + 130 * Math.exp(-t * 18)) * 1.1 * Math.exp(-t * 9));
-    }],
-    pop: [0.4, () => {
-      const lp = lowpass(), sub = tone();
-      return (t) => Math.tanh(lp(noise(), 3200) * 2 * Math.exp(-t * 28) + sub(80 + 150 * Math.exp(-t * 30)) * Math.exp(-t * 22));
-    }],
-    thump: [0.6, () => {
-      const lp = lowpass(), sub = tone();
-      return (t) => Math.tanh(sub(42 + 80 * Math.exp(-t * 16)) * 1.4 * Math.exp(-t * 11) + lp(noise(), 900) * 1.8 * Math.exp(-t * 16));
-    }],
-    whistle: [2, () => {
-      const a = tone(), lp = lowpass();
-      return (t) => {
-        const env = Math.min(1, t * 9) * Math.min(1, (2 - t) * 6);
-        const hz = 1500 + 1700 * Math.sin(Math.min(1, t / 1.9) * 2.2) + 45 * Math.sin(t * 74);
-        return env * (0.34 * a(hz) + lp(noise(), 5000) * 0.35);
-      };
-    }],
-    // Silbador: tono limpio que sube, baja y tiembla, como un globo al que se le escapa el aire.
-    squeal: [2.2, () => {
-      const a = tone(), b = tone(), lp = lowpass();
-      return (t) => {
-        const env = Math.min(1, t * 14) * Math.min(1, (2.2 - t) * 5);
-        const hz = 2350 + 850 * Math.sin(t * 4.3 - 0.6) + 260 * Math.sin(t * 23) + 60 * Math.sin(t * 171);
-        const n = noise();
-        return env * (0.3 * a(hz) + 0.1 * b(hz * 2.02) + (n - lp(n, 3500)) * 0.09);
-      };
-    }],
-    // Llorona: un silbido que sube de golpe y se viene abajo temblando, con sollozos al final.
-    wail: [2.2, () => {
-      const a = tone(), b = tone(), lp = lowpass();
-      return (t) => {
-        const fall = Math.max(0, t - 0.32) / 1.88;
-        const hz = (t < 0.32 ? 1150 + 1150 * Math.sin((t / 0.32) * 1.57) : 2300 - 1250 * fall ** 0.8) * (1 + (0.018 + 0.04 * fall) * Math.sin(t * 39));
-        const sob = 1 - 0.72 * fall * Math.max(0, Math.sin(t * 17)) ** 2;
-        const n = noise();
-        return Math.min(1, t * 12) * Math.min(1, (2.2 - t) * 4) * sob * (0.3 * a(hz) + 0.12 * b(hz * 2.01) + (n - lp(n, 3000)) * 0.05);
-      };
-    }],
-    // Abeja: todos sus ritmos caben enteros en el bucle, para que no se note la vuelta.
-    buzz: [1, () => {
-      const m = [band(420, 160), band(1350, 320)];
-      return (t) => {
-        const ph = (205 * t + 1.1 * Math.sin(t * Math.PI * 6) + 0.5 * Math.sin(t * Math.PI * 14)) % 1;
-        const x = 1 - 2 * Math.abs(ph);
-        return (m[0](x) * 1.5 + m[1](x) + x * 0.12) * (0.72 + 0.28 * Math.sin(t * Math.PI * 2 * 27));
-      };
-    }],
-    launch: [1.6, () => {
-      const lp = lowpass();
-      return (t) => lp(noise(), 1200 + 3800 * Math.exp(-t * 2)) * 1.4 * Math.min(1, t * 30) * Math.exp(-t * 2.4);
-    }],
-    crackle: [1.8, () => {
-      let e = 0;
-      return (t) => {
-        const density = Math.sin(Math.min(1, t / 1.7) * Math.PI) ** 0.7;
-        if (Math.random() < (110 * density) / rate) e = 0.35 + Math.random() * 0.65;
-        e *= Math.exp(-900 / rate);
-        return noise() * e;
-      };
-    }],
-    hiss: [3, () => {
-      const lp = lowpass(), slow = lowpass();
-      let e = 0;
-      return () => {
-        const n = noise();
-        if (Math.random() < 60 / rate) e = 0.4 + Math.random() * 0.5;
-        e *= Math.exp(-1500 / rate);
-        return (n - lp(n, 2200)) * (0.2 + 2.5 * Math.abs(slow(noise(), 9))) + noise() * e * 0.5;
-      };
-    }],
     crickets: [7, () => {
       const a = tone(), b = tone();
       return (t) => {
@@ -297,10 +200,15 @@ function recipes(rate: number): Record<SoundName, [number, () => Synth]> {
 }
 
 /** Sonidos cuyo volumen depende del azar de sus voces y conviene emparejar. */
-const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap', 'moo', 'neigh', 'cluck', 'murmur', 'roar', 'buzz']);
+const LEVELED = new Set(['bark', 'ooh', 'cheer', 'gasp', 'clap', 'moo', 'neigh', 'cluck', 'murmur', 'roar']);
 
 /** Fondos y bucles de ruido, que hay que coser para que no chasqueen. */
-const SEAMED = new Set(['hiss', 'rain', 'wind', 'sea', 'murmur']);
+const SEAMED = new Set(['rain', 'wind', 'sea', 'murmur']);
+
+/** Segundos que se enciman el final y el principio de un bucle. */
+const SEAM = 0.1;
+/** Grabaciones con principio y fin, que suenan una sola vez aunque se pidan con `loop` para moverlas. */
+const TOLD: ReadonlySet<string> = new Set(RECORDED.filter((n) => !ENDLESS.has(n)));
 
 export interface LoopHandle {
   move(p: Vec): void;
@@ -308,19 +216,22 @@ export interface LoopHandle {
   stop(): void;
 }
 
-interface PlayOptions { gain?: number; rate?: number; reach?: number; echo?: number }
+interface PlayOptions { gain?: number; rate?: number; reach?: number; echo?: number; /** Cuál de sus tomas; sin decirlo, una al azar. */ take?: number }
 
 const silent: LoopHandle = { move() {}, level() {}, stop() {} };
 
-/** Sonido generado por código. No usa archivos y respeta la distancia, la dirección y el retraso. */
+/** Lo que se puede volver a tocar en la repetición, con la misma toma que sonó. */
 export type SoundEvent =
   | { kind: 'play'; name: SoundName; p: Vec; o: PlayOptions }
-  | { kind: 'loop'; id: number; name: SoundName; p: Vec; gain: number; rate: number; reach: number }
+  | { kind: 'loop'; id: number; name: SoundName; p: Vec; gain: number; rate: number; reach: number; take: number }
   | { kind: 'move'; id: number; p: Vec } | { kind: 'level'; id: number; v: number } | { kind: 'stop'; id: number };
 
+/** Todo lo que suena: grabaciones de pirotecnia y lo demás hecho por código, con su distancia, dirección y retraso. */
 export class Audio {
   private ctx: AudioContext | null = null;
-  private buffers = new Map<SoundName, AudioBuffer>();
+  /** Tomas de cada sonido; lo hecho por código tiene una sola. */
+  private buffers = new Map<SoundName, AudioBuffer[]>();
+  private lastTake = new Map<SoundName, number>();
   private master!: GainNode;
   private muffle!: BiquadFilterNode;
   private echo!: ConvolverNode;
@@ -339,6 +250,28 @@ export class Audio {
   /** A quién se le avisa lo que suena, cuando se está grabando. */
   tape: ((e: SoundEvent) => void) | null = null;
 
+  constructor() {
+    void decodeTakes((name, takes) => this.buffers.set(name, ENDLESS.has(name) ? takes.map((b) => this.endless(b)) : takes));
+  }
+
+  /** Deja una toma lista para repetirse sin que se note la vuelta. */
+  private endless(b: AudioBuffer) {
+    const [from, to] = trimmed(b.getChannelData(0));
+    const c = new AudioBuffer({ length: Math.max(1, to - from), sampleRate: b.sampleRate });
+    c.copyToChannel(b.getChannelData(0).subarray(from, to), 0);
+    this.seam(c.getChannelData(0), Math.floor(b.sampleRate * SEAM));
+    return c;
+  }
+
+  /** Una toma al azar, pero nunca la misma dos veces seguidas. */
+  private pick(name: SoundName) {
+    const n = this.buffers.get(name)?.length ?? 0, last = this.lastTake.get(name) ?? -1;
+    if (n < 2) return 0;
+    const i = last < 0 ? Math.floor(Math.random() * n) : (last + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    this.lastTake.set(name, i);
+    return i;
+  }
+
   /** Hay que llamarlo desde un clic: el navegador no deja sonar nada antes. */
   start() {
     if (this.ctx) return void this.ctx.resume();
@@ -349,8 +282,8 @@ export class Audio {
       const f = make();
       for (let i = 0; i < d.length; i++) d[i] = f(i / ctx.sampleRate);
       if (LEVELED.has(name)) this.normalize(d);
-      if (SEAMED.has(name)) this.seam(d, Math.floor(ctx.sampleRate * 0.1));
-      this.buffers.set(name as SoundName, b);
+      if (SEAMED.has(name)) this.seam(d, Math.floor(ctx.sampleRate * SEAM));
+      this.buffers.set(name as Made, [b]);
     }
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
@@ -389,9 +322,9 @@ export class Audio {
     if (!g) {
       if (gain === 0) return;
       const src = ctx.createBufferSource();
-      src.buffer = this.buffers.get(name)!;
+      src.buffer = this.buffers.get(name)![0];
       src.loop = true;
-      if (SEAMED.has(name)) src.loopStart = 0.1;
+      if (SEAMED.has(name)) src.loopStart = SEAM;
       g = ctx.createGain();
       g.gain.value = 0;
       src.connect(g).connect(this.muffle);
@@ -516,13 +449,13 @@ export class Audio {
   }
 
   /** `reach` es la distancia, en metros, a la que el sonido baja a la mitad. */
-  play(name: SoundName, p: Vec, { gain = 1, rate = 1, reach = 20, echo = 0.4 }: PlayOptions = {}) {
-    const ctx = this.ctx;
-    this.tape?.({ kind: 'play', name, p: { x: p.x, y: p.y, z: p.z }, o: { gain, rate, reach, echo } });
-    if (!ctx || ctx.state !== 'running' || this.voices > 70) return;
+  play(name: SoundName, p: Vec, { gain = 1, rate = 1, reach = 20, echo = 0.4, take = this.pick(name) }: PlayOptions = {}) {
+    const ctx = this.ctx, buffer = this.buffers.get(name)?.[take];
+    this.tape?.({ kind: 'play', name, p: { x: p.x, y: p.y, z: p.z }, o: { gain, rate, reach, echo, take } });
+    if (!ctx || !buffer || ctx.state !== 'running' || this.voices > 70) return;
     const d = this.distance(p);
     const src = ctx.createBufferSource();
-    src.buffer = this.buffers.get(name)!;
+    src.buffer = buffer;
     src.playbackRate.value = rate * (0.93 + Math.random() * 0.14);
     const c = this.chain(ctx, p, echo);
     c.gain.gain.value = (gain * reach) / (reach + d);
@@ -536,16 +469,17 @@ export class Audio {
     src.start(ctx.currentTime + soundDelay(d));
   }
 
-  loop(name: SoundName, p: Vec, gain: number, rate = 1, reach = 5): LoopHandle {
-    const ctx = this.ctx;
-    if (!ctx || this.voices > 60) return silent;
+  loop(name: SoundName, p: Vec, gain: number, rate = 1, reach = 5, take = this.pick(name)): LoopHandle {
+    const ctx = this.ctx, buffer = this.buffers.get(name)?.[take];
+    if (!ctx || !buffer || this.voices > 60) return silent;
     const src = ctx.createBufferSource();
-    src.buffer = this.buffers.get(name)!;
-    src.loop = true;
+    src.buffer = buffer;
+    src.loop = !TOLD.has(name);
+    if (ENDLESS.has(name)) src.loopStart = SEAM;
     src.playbackRate.value = rate;
     const c = this.chain(ctx, p, 0.12);
     const id = this.nextLoop++;
-    this.tape?.({ kind: 'loop', id, name, p: { x: p.x, y: p.y, z: p.z }, gain, rate, reach });
+    this.tape?.({ kind: 'loop', id, name, p: { x: p.x, y: p.y, z: p.z }, gain, rate, reach, take });
     let level = 1;
     let at = p;
     // Se llama en cada cuadro, pero solo se anota lo que se alcanzaría a oír.
@@ -556,8 +490,8 @@ export class Audio {
     c.gain.gain.value = 0;
     apply();
     src.connect(c.air);
-    // El siseo puede empezar en cualquier punto; el silbido tiene principio.
-    src.start(0, name === 'hiss' ? Math.random() * 2 : 0);
+    // El siseo puede empezar en cualquier punto; el silbido y la alarma tienen principio.
+    src.start(0, ENDLESS.has(name) && name !== 'alarm' ? Math.random() * buffer.duration : 0);
     this.voices++;
     let done = false;
     return {

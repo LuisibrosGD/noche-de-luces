@@ -5,6 +5,7 @@ import { alarmed, pushAway, reactionTo, type Threat } from './core/crowdRules';
 import { soundDelay } from './core/hearing';
 import { seeded } from './core/random';
 import type { LoopHandle } from './engine/audio';
+import { takesOf } from './engine/takes';
 import { any, C, mul, rnd } from './items/palette';
 import { randomKind, type Show } from './items/show';
 import { Beast } from './herd';
@@ -377,7 +378,7 @@ export class Crowd {
   private nextAside = 0;
   private patience = new Patience();
   private replying = false;
-  private alarms: { x: number; z: number; until: number; quiet: number; loop: LoopHandle | null }[] = [];
+  private alarms: { x: number; z: number; take: number; until: number; quiet: number; loop: LoopHandle | null }[] = [];
   /** Si los vecinos también encienden, y si es momento de que lo hagan. */
   lighting = true;
   busy = false;
@@ -415,7 +416,7 @@ export class Crowd {
     this.scene.add(this.group);
     for (const n of this.people) { n.errand = null; n.hug = null; n.sparkler = n.scolding = n.waving = n.filming = 0; }
     for (const s of this.shouts) s.sprite.visible = false;
-    this.alarms = place.cars.map((c) => ({ ...c, until: 0, quiet: 0, loop: null }));
+    this.alarms = place.cars.map((c, i) => ({ ...c, take: i % takesOf('alarm').length, until: 0, quiet: 0, loop: null }));
     this.nextErrand = this.show.now + rnd(12, 22);
     this.nextSparkler = this.show.now + rnd(5, 12);
     this.nextAside = this.show.now + rnd(6, 10);
@@ -672,7 +673,8 @@ export class Crowd {
       if (show.now < a.quiet || !alarmed(reach(a.x, a.z), power)) continue;
       a.until = show.now + rnd(5, 7.5);
       a.quiet = a.until + 9;
-      a.loop = show.audio.loop('alarm', { x: a.x, y: 0.8, z: a.z }, 0.42, rnd(0.92, 1.12), 9);
+      // Cada auto tiene siempre la misma alarma, para que se reconozca cuál suena.
+      a.loop = show.audio.loop('alarm', { x: a.x, y: 0.8, z: a.z }, 0.8, 1, 9, a.take);
     }
     show.record('alarmas', this.alarms.filter((a) => a.loop).length);
   }

@@ -92,7 +92,9 @@ Al repetir, `show.now` se detiene. Cada pieza guarda cómo estaba (`stash`), se 
 
 ## Sonido
 
-`audio.ts` genera cada sonido al empezar, a partir de recetas. `play` lo ubica en el espacio y lo retrasa según la distancia; `loop` lo mantiene; `bed` es fondo sin lugar.
+La pirotecnia y las alarmas de los autos usan grabaciones: `takes.ts` las lleva dentro del código en base64 y las descomprime al cargar la página. Cada sonido tiene varias tomas y se elige una al azar; la repetición recuerda cuál sonó. Las alarmas no van al azar: cada auto tiene la suya. `tools/sonidos.py` las recorta y empareja.
+
+Lo demás lo genera `audio.ts` al empezar, a partir de recetas. `play` lo ubica en el espacio y lo retrasa según la distancia; `loop` lo mantiene; `bed` es fondo sin lugar.
 
 ## Lo que se guarda
 

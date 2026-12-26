@@ -9,7 +9,7 @@ describe('pirotecnia peruana', () => {
     for (let i = 1; i < 25; i++) expect(s[i].at).toBeGreaterThan(s[i - 1].at);
     const end = s.filter((x) => x.finale);
     expect(end).toHaveLength(5);
-    // Un llanto dura cerca de dos segundos: al final se enciman.
+    // Un llanto dura cerca de dos segundos y medio: al final se enciman.
     expect(end[4].at - end[0].at).toBeLessThan(0.6);
   });
   it('las avellanas son una docena y cada vez salen más seguidas', () => {

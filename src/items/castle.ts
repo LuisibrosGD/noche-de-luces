@@ -21,7 +21,7 @@ export function castillo(it: Item) {
   /** Potencia de un acto en este instante: entra y sale poco a poco. */
   const level = (t: number, [a, b]: readonly [number, number]) => Math.max(0, Math.min(1, (t - a) / 1.2, (b - t) / 1.2));
   const sound = (key: keyof typeof loops, on: number, p: THREE.Vector3, rate: number) => {
-    if (on > 0) (loops[key] ??= show.audio.loop(key === 'crown' ? 'whizz' : 'hiss', p, 0.9, rate, 11)).level(on);
+    if (on > 0) (loops[key] ??= show.audio.loop(key === 'crown' ? 'whizz' : 'fountain', p, key === 'crown' ? 0.9 : 0.65, rate, 11)).level(on);
     else if (loops[key]) {
       loops[key].stop();
       delete loops[key];
