@@ -16,6 +16,8 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
   (estrella, corazón, árbol, globo y el año que viene). La bomba y los drones se vuelven a cargar solos.
 - Perú: la llorona (torta de 25 tiros que suben llorando con cola blanca), docena de avellanas, abejitas (giran, despegan y se dispersan),
   rata blanca, mamá rata (levanta polvo y hace brincar a los vecinos), chapana (suelta su hoja de plátano) y salva de 21 camaretazos.
+- Tuyas: seis tortas que arma el jugador. Cada una tiene inicio, medio y final, y en cada parte se eligen tiros (hasta 20), efecto, colores,
+  dirección, ritmo y tamaño. Vienen con seis de ejemplo que se pueden cambiar.
 
 **Reglas**
 - Todo es gratis e ilimitado: sin monedas, niveles ni derrota.
@@ -35,10 +37,18 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - La nieve cuaja en unos veinte segundos en todo lo que mira hacia arriba; quien camina deja huellas y la nevada las borra.
 - En el rancho hay vacas, caballos y gallinas que corren cuando algo truena, sin salirse de su corral ni lastimarse.
 - En el estadio la tribuna hace la ola, brinca y ruge con lo que abre en el cielo.
-- Con V se repite el show desde que se encendió la primera mecha (hasta dos minutos y medio), con el juego detenido.
+- Con V se repite el show desde que se encendió la primera mecha (hasta cuatro minutos), con el juego detenido.
+- Show con música: el jugador elige una canción suya y dice en qué segundo luce cada artículo. «Acomodar solo» los reparte sobre los golpes
+  de la canción y deja lo más grande para el final. El horario es de cuando luce, no de cuando se enciende. También funciona sin canción.
+- Lo unido con mecha a otro no necesita horario: se enciende con la mecha.
+- Un show se guarda en el navegador o se manda por enlace. Quien lo abre lo ve encenderse solo. La canción no viaja en el enlace.
+- El video de la repetición sale vertical u horizontal, con sonido: lo mejor en 30 o 60 segundos, o completo. Se descarga solo al terminar. En 720p o en 1080p.
 - El Año Nuevo sigue el reloj real: campanadas, abrazos y todo el barrio lanzando. También se puede adelantar.
 - Hay 12 retos opcionales; no dan ni quitan nada.
 - Muy cerca de un estallido tiembla la pantalla y zumban los oídos, sin daño.
+
+**Menú:** a la vista solo queda lo que se usa cada vez: empezar, lugar, hora y clima. Lo demás va a un clic, en su propia pantalla.
+Al agregar algo, búscale lugar en una de ellas antes que en el menú.
 
 **Fuera de esta versión:** celular, multijugador, puntaje.
 

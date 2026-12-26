@@ -110,10 +110,10 @@ export class Show {
     this.sparks.emit({ p, v: { x: 0, y: 0, z: 0 }, birth: this.now, life, color, size, gravity: 0, pull: size });
   }
 
-  /** Estallido en el aire. `scale` 1 es el de un cohete. */
-  burst(p: Vec, kind: BurstKind, scale = 1, color: RGB = any(VIVID)) {
+  /** Estallido en el aire. `scale` 1 es el de un cohete. Con `pair` se respetan los dos colores aunque esa figura suela tener los suyos. */
+  burst(p: Vec, kind: BurstKind, scale = 1, color: RGB = any(VIVID), pair?: RGB) {
     const { now, sparks } = this;
-    const second = any(VIVID.filter((c) => c !== color));
+    const second = pair ?? any(VIVID.filter((c) => c !== color));
     const q = Math.sqrt(scale);
     let glow: RGB = color;
     let fade = 1.3;
@@ -137,12 +137,12 @@ export class Show {
         break;
       case 'crisantemo':
         for (const d of sphere(Math.round(115 * scale), 0.05))
-          star(d, 43 * q * rnd(0.92, 1.04), { life: rnd(1.8, 2.4), trail: 0.75, segments: 6, color: mul(color, 1.7), color2: mul(C.dorado, 1.5), turn: 0.7, size: 0.46 * q });
+          star(d, 43 * q * rnd(0.92, 1.04), { life: rnd(1.8, 2.4), trail: 0.75, segments: 6, color: mul(color, 1.7), color2: mul(pair ?? C.dorado, 1.5), turn: 0.7, size: 0.46 * q });
         break;
       case 'llanto':
       case 'sauce': {
         // El llanto es un sauce de plata: sus chispas caen como lágrimas.
-        const [tone, end] = kind === 'sauce' ? [C.dorado, C.brasa] : [C.plata, C.azul];
+        const [tone, end] = pair ? [color, pair] : kind === 'sauce' ? [C.dorado, C.brasa] : [C.plata, C.azul];
         glow = tone;
         fade = 2.4;
         for (const d of sphere(Math.round(85 * scale), 0.08))
@@ -167,11 +167,11 @@ export class Show {
         break;
       }
       case 'palmera':
-        glow = C.dorado;
+        glow = pair ? color : C.dorado;
         fade = 1.9;
         for (const d of sphere(Math.round(16 * q) + 2, 0.22))
           star(d, 40 * q * rnd(0.85, 1.1), {
-            life: rnd(2.2, 2.8), drag: 1.2, gravity: 6, trail: 1.1, segments: 9, size: 1.15 * q, color: mul(C.dorado, 3), color2: mul(C.naranja, 2),
+            life: rnd(2.2, 2.8), drag: 1.2, gravity: 6, trail: 1.1, segments: 9, size: 1.15 * q, color: mul(glow, 3), color2: mul(pair ?? C.naranja, 2),
           });
         for (const d of sphere(Math.round(40 * scale), 0.1)) star(d, 14 * q, { life: rnd(0.9, 1.4), flicker: Flicker.Twinkle });
         break;
@@ -195,7 +195,7 @@ export class Show {
       }
       case 'corazon': {
         const side = new THREE.Vector3(p.z - this.eye.z, 0, this.eye.x - p.x).normalize();
-        const c: RGB = any([C.rojo, C.rosa]);
+        const c: RGB = pair ? color : any([C.rojo, C.rosa]);
         glow = c;
         for (let i = 0; i < 84; i++) {
           const a = (i / 84) * Math.PI * 2;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Vec } from './core/ballistics';
 import { seeded } from './core/random';
-import { CAMERAS, Director, Take, Track, type Shot } from './core/tape';
+import { bestWindow, CAMERAS, Director, Take, Track, type Shot } from './core/tape';
 import type { Crowd } from './crowd';
 import { PILOT } from './drone';
 import type { SoundEvent, LoopHandle } from './engine/audio';
@@ -20,7 +20,7 @@ const LEAD = 4;
 /** Pasos y clics del jugador: vistos desde fuera solo confunden. */
 const PRIVATE = new Set(['step', 'crunch', 'click']);
 
-interface Scene { eye: number[]; body: number[]; stage: Vec; sky: Vec | null; moods: number[] }
+interface Scene { eye: number[]; body: number[]; stage: Vec; sky: Vec | null; moods: number[]; /** Segundo en que va la canción. */ song: number | null }
 
 /** Graba el show mientras ocurre y lo repite desde varias cámaras, con el juego detenido. */
 export class Replay {
@@ -33,9 +33,14 @@ export class Replay {
   private sounds = new Track<SoundEvent>();
   private scenes = new Track<Scene>();
   private nextSample = 0;
+  /** Canción que sonaba en la toma. */
+  private tune: AudioBuffer | null = null;
+  /** Cuánto se abre la lente; el video vertical es angosto y necesita más. */
+  widen = 1;
 
   /** Mientras se repite: en qué instante va y con qué se regresa todo a su lugar. */
   private t = 0;
+  private begin = 0;
   private end = 0;
   private undo: (() => void)[] = [];
   private cursor = { sparks: 0, smoke: 0, lights: 0, sounds: 0 };
@@ -52,7 +57,7 @@ export class Replay {
   }
 
   get label() { return CAMERAS[this.shot.kind]; }
-  get progress() { return (this.t - this.take.from) / (this.end - this.take.from); }
+  get progress() { return (this.t - this.begin) / (this.end - this.begin); }
   private get roots() { return [this.game.world, this.crowd.group!]; }
 
   // --- Grabar ---
@@ -71,8 +76,9 @@ export class Replay {
       const { camera: c, player: p } = this;
       this.scenes.push(now, {
         eye: [...c.position.toArray(), ...c.quaternion.toArray()], body: [p.pos.x, p.pos.y, p.pos.z, p.yaw],
-        stage: this.game.stage() ?? this.scenes.last?.stage ?? this.ahead(), sky: this.game.aloft(), moods: (show.place.moods ?? []).map((m) => m.value),
+        stage: this.game.stage() ?? this.scenes.last?.stage ?? this.ahead(), sky: this.game.aloft(), moods: (show.place.moods ?? []).map((m) => m.value), song: show.audio.songTime,
       });
+      this.tune = show.audio.playing ?? this.tune;
       this.trim();
     }
     return what === 'lista';
@@ -114,6 +120,7 @@ export class Replay {
     this.nodes.clear();
     for (const t of [this.sparks, this.smoke, this.glows, this.lights, this.sounds, this.scenes]) t.clear();
     this.nextSample = 0;
+    this.tune = null;
   }
 
   /** Al cambiar de lugar, la toma ya no sirve. */
@@ -125,11 +132,17 @@ export class Replay {
 
   // --- Repetir ---
 
-  start() {
-    const { show, camera, take } = this, { place } = show;
+  /** Los `length` segundos con más estallidos de la toma. */
+  highlight(length: number) {
+    const { from, to } = this.take;
+    return bestWindow(this.lights.times.filter((t, i) => t >= from && this.lights.values[i].burst), from, to, length);
+  }
+
+  start([from, to]: readonly [number, number] = [this.take.from, this.take.to]) {
+    const { show, camera } = this, { place } = show;
     this.connect(false);
-    this.t = take.from;
-    this.end = take.to;
+    this.t = this.begin = from;
+    this.end = to;
     const town = place.town?.group, moods = (place.moods ?? []).map((m) => m.value), before = [camera.position.clone(), camera.rotation.clone(), camera.fov] as const;
     this.undo = [
       this.nodes.stash(this.roots), show.sparks.stash(), show.smoke.stash(), show.lights.stash(), show.audio.stash(), this.crowd.mute(),
@@ -154,9 +167,28 @@ export class Replay {
     this.cursor.lights = this.lights.at(this.t - 1) + 1;
     this.cursor.sounds = this.sounds.at(this.t - 0.01) + 1;
     this.loops.clear();
+    this.resume();
     const clear = (a: Vec, b: Vec) => !show.world.hit(a, b) && !place.town?.walls.hit(a, b);
     this.director = new Director((t) => this.scene(t).stage, (x, z) => place.height(x, z), clear, this.scene(this.t).body[3]);
     this.cutTo(this.t);
+  }
+
+  /** Si se empieza a la mitad, vuelve a encender lo que ya venía sonando, como la fuente de un volcán. */
+  private resume() {
+    const alive = new Map<number, { e: Extract<SoundEvent, { kind: 'loop' }>; level: number }>();
+    for (const e of this.sounds.values.slice(0, this.cursor.sounds)) {
+      if (e.kind === 'loop') alive.set(e.id, { e: { ...e }, level: 1 });
+      else if (e.kind === 'stop') alive.delete(e.id);
+      else if (e.kind !== 'play') {
+        const l = alive.get(e.id);
+        if (l && e.kind === 'move') l.e.p = e.p;
+        else if (l && e.kind === 'level') l.level = e.v;
+      }
+    }
+    for (const { e, level } of alive.values()) {
+      this.sound(e);
+      this.loops.get(e.id)?.level(level);
+    }
   }
 
   next() { this.cutTo(this.t); }
@@ -165,7 +197,7 @@ export class Replay {
     const was = this.shot?.kind;
     this.shot = this.director.next(t);
     if (this.shot.kind === was) this.shot = this.director.next(t);
-    this.camera.fov = this.shot.fov;
+    this.camera.fov = Math.min(100, this.shot.fov * this.widen);
     this.camera.updateProjectionMatrix();
     this.aim.copy(this.target(t));
   }
@@ -215,6 +247,7 @@ export class Replay {
     const i = Math.max(0, this.scenes.at(t)), s = this.scenes.values[i], n = this.scenes.values[i + 1] ?? s;
     const k = n === s ? 0 : Math.min(1, Math.max(0, (t - this.scenes.times[i]) / (this.scenes.times[i + 1] - this.scenes.times[i])));
     show.place.moods?.forEach((m, j) => { m.value = s.moods[j]; });
+    this.sing(s.song === null ? null : s.song + t - this.scenes.times[i]);
     this.stand(s.body, n.body, k, dt);
 
     if (t > this.shot.to) this.cutTo(t);
@@ -230,6 +263,14 @@ export class Replay {
       camera.lookAt(this.aim.x, Math.min(this.aim.y, p.y + flat * 1.2 + 1), this.aim.z);
     }
     return t;
+  }
+
+  /** Lleva la canción al mismo segundo que las imágenes. */
+  private sing(at: number | null) {
+    const { audio } = this.show, now = audio.songTime;
+    if (at === null || !this.tune) {
+      if (audio.playing) audio.stopSong();
+    } else if (at < this.tune.duration - 0.2 && (now === null || Math.abs(now - at) > 0.25)) audio.playSong(this.tune, at);
   }
 
   /** El jugador, visto desde fuera. */

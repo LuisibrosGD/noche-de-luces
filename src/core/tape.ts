@@ -36,7 +36,7 @@ export class Track<T> {
 }
 
 /** Segundos que se conservan, los que se dejan correr al final y los que espera por si enciendes algo más. */
-const KEEP = 150, TAIL = 4, WAIT = 12;
+const KEEP = 240, TAIL = 4, WAIT = 12;
 
 /** Decide cuándo empieza y termina una toma: arranca con la primera mecha y se cierra cuando todo queda en calma. */
 export class Take {
@@ -78,6 +78,19 @@ export class Take {
     this.lastFire = -Infinity;
     this.from = 0;
   }
+}
+
+/** Tramo de `length` segundos con más que ver. En un empate gana el más tarde: lo mejor suele ir al final. */
+export function bestWindow(events: readonly number[], from: number, to: number, length: number): [number, number] {
+  if (to - from <= length) return [from, to];
+  let best = to - length, most = -1;
+  // Un tramo bueno arranca justo antes de algo o termina con el show.
+  for (const a of [to - length, ...events.map((t) => t - 1.5)]) {
+    if (a < from || a > to - length) continue;
+    const n = events.filter((t) => t >= a && t <= a + length - 0.5).length;
+    if (n > most || (n === most && a > best)) { most = n; best = a; }
+  }
+  return [best, best + length];
 }
 
 export type CameraKind = 'ras' | 'tuya' | 'lejos' | 'alta' | 'vuelta';

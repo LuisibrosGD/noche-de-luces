@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec } from '../src/core/ballistics';
-import { Director, Take, Track } from '../src/core/tape';
+import { bestWindow, Director, Take, Track } from '../src/core/tape';
 
 describe('pista', () => {
   const t = new Track<string>();
@@ -35,9 +35,9 @@ describe('toma', () => {
     expect(run([[10, 20], [28, 30]], 60).log.map((l) => l[0])).toEqual(['empieza', 'lista', 'lista', 'cierra']);
     expect(run([[10, 20], [40, 45]], 60).take.from).toBeCloseTo(40);
   });
-  it('conserva solo los últimos dos minutos y medio', () => {
+  it('conserva solo los últimos cuatro minutos', () => {
     const { take } = run([[0, 400]], 400);
-    expect(take.to - take.from).toBeCloseTo(150, 0);
+    expect(take.to - take.from).toBeCloseTo(240, 0);
   });
   it('sin nada encendido no hay repetición', () => expect(run([], 5).take.ready).toBe(false));
 });
@@ -63,5 +63,19 @@ describe('cámaras', () => {
   it('en un cuarto cerrado se queda con los ojos del jugador', () => {
     const d = new Director(stage, () => 0, () => false);
     expect([d.next(0).kind, d.next(7).kind]).toEqual(['tuya', 'tuya']);
+  });
+});
+
+describe('tramo para el video', () => {
+  it('usa todo si es corto', () => { expect(bestWindow([3], 0, 20, 30)).toEqual([0, 20]); });
+  it('se queda con la parte más llena', () => {
+    const [a, b] = bestWindow([5, 40, 42, 44, 46, 90], 0, 100, 30);
+    expect(b - a).toBe(30);
+    expect(a).toBeLessThan(40);
+    expect(b).toBeGreaterThan(46);
+  });
+  it('en un empate prefiere el final, y sin nada también', () => {
+    expect(bestWindow([10, 80], 0, 100, 30)[0]).toBeGreaterThan(50);
+    expect(bestWindow([], 0, 100, 30)).toEqual([70, 100]);
   });
 });

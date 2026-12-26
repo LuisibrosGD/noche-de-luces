@@ -14,7 +14,15 @@ import { Game } from './game';
 import { Show } from './items/show';
 import { Replay } from './replay';
 import { Player } from './player';
-import { Picker, type ItemType } from './core/catalog';
+import { isTuya, Picker, TUYAS, type ItemType } from './core/catalog';
+import { readCake, STARTERS } from './core/cake';
+import { autoCues, decodePlan, type Plan } from './core/plan';
+import { CakesPanel } from './panels/cakes';
+import { Sheets, type SheetId } from './panels/dom';
+import { Camcorder, FilmPanel, type Format } from './panels/film';
+import { MusicPanel } from './panels/music';
+import { codeInAddress, readSaved, SharePanel } from './panels/share';
+import { Showtime } from './showtime';
 import { THROWABLE } from './items/models';
 import { Ui } from './ui';
 import { createSky } from './world/sky';
@@ -86,13 +94,20 @@ function boot() {
   const newYear = new NewYear(show, crowd, game, ui);
 
   const replay = new Replay(scene, camera, show, game, crowd, player);
+  const camcorder = new Camcorder();
+  const film = new FilmPanel(() => (replay.take.ready ? replay.take.to - replay.take.from : 0));
+  const showtime = new Showtime(game, audio);
+  showtime.onEnd = () => ui.toast('Fin del show. V lo repite, M lo vuelve a armar');
 
   // --- Lugares ---
   const built = new Map<PlaceId, Place>();
   let place!: Place;
   const enter = (id: PlaceId) => {
     land();
+    showtime.stop();
     replay.clear();
+    // Lo que se encendió en otro lugar no cabría igual aquí.
+    game.before = null;
     if (place) {
       game.clear();
       newYear.stop();
@@ -122,14 +137,16 @@ function boot() {
   composer.addPass(new OutputPass());
   const STEPS = [1.5, 1.15, 0.85, 0.65];
   let step = 0;
+  /** Medida del video mientras se graba: no depende de la ventana ni de la calidad automática. */
+  let format: Format | null = null;
   const resize = () => {
-    const ratio = Math.min(devicePixelRatio, STEPS[step]);
+    const ratio = format ? 1 : Math.min(devicePixelRatio, STEPS[step]), w = format?.w ?? innerWidth, h = format?.h ?? innerHeight;
     renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight, false);
+    renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio);
-    composer.setSize(innerWidth, innerHeight);
-    weather.resize(innerWidth * ratio, innerHeight * ratio);
-    camera.aspect = innerWidth / innerHeight;
+    composer.setSize(w, h);
+    weather.resize(w * ratio, h * ratio);
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
@@ -139,11 +156,17 @@ function boot() {
   const saved = (() => {
     try { return JSON.parse(localStorage.getItem('noche-de-luces') ?? '{}'); } catch { return {}; }
   })();
+  /** Primera vez en este navegador: aún no sabe cómo moverse. */
+  let rookie = !Object.keys(saved ?? {}).length;
   ui.volume.value = String(saved.volume ?? 0.8);
   ui.sense.value = String(saved.sense ?? 1);
   ui.hosts.checked = saved.hosts ?? true;
   const goals = new Challenges(Array.isArray(saved.goals) ? saved.goals : []);
   game.places = Array.isArray(saved.places) ? saved.places : [];
+  game.cakes = STARTERS.map((c, i) => readCake(Array.isArray(saved.cakes) ? saved.cakes[i] : null, c));
+  ui.nameCakes(game.cakes);
+  film.quality = saved.quality === 1080 ? 1080 : 720;
+  const shows = readSaved(saved.shows);
   ui.goals(goals);
   enter(saved.place in PLACES ? saved.place : 'calle');
   weather.set(saved.weather in WEATHERS ? saved.weather : 'despejado', true);
@@ -156,13 +179,15 @@ function boot() {
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
         volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, shows, quality: film.quality,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
   ui.volume.oninput = ui.sense.oninput = ui.hosts.onchange = applySettings;
+  film.onQuality = applySettings;
   applySettings();
   ui.onPlace = (id) => {
+    dropGift();
     enter(id as PlaceId);
     if (mode === 'pause') player.update(0, show.now);
     applySettings();
@@ -203,6 +228,137 @@ function boot() {
 
   ui.showMenu(true, false);
 
+  // --- Hojas del menú ---
+  const sheets = new Sheets();
+  /** Se abrió desde el juego con una tecla, así que al cerrarla se sigue jugando. */
+  let fromGame = false;
+  const openSheet = (id: SheetId) => {
+    fromGame = mode === 'play';
+    pause();
+    if (document.pointerLockElement) document.exitPointerLock();
+    sheets.open(id);
+  };
+  sheets.onLeave = () => { if (fromGame) ui.play.click(); };
+  document.querySelectorAll<HTMLButtonElement>('[data-sheet]').forEach((b) => { b.onclick = () => openSheet(b.dataset.sheet as SheetId); });
+
+  const cakes = new CakesPanel(game.cakes, () => {
+    ui.nameCakes(game.cakes);
+    applySettings();
+  });
+  sheets.onOpen.cakes = () => cakes.enter(isTuya(picker.selected) ? TUYAS.indexOf(picker.selected) : undefined);
+  sheets.onClose.cakes = () => cakes.leave();
+
+  const music = new MusicPanel(game, showtime, () => +ui.volume.value);
+  sheets.onOpen.music = () => {
+    // Programar uno nuevo mientras corre otro solo confundiría.
+    showtime.stop();
+    music.enter();
+  };
+  sheets.onClose.music = () => music.leave();
+  music.onRearm = () => { if (game.before) game.load(game.before); };
+  const begin = async () => {
+    ui.play.click();
+    await audio.wake();
+    if (mode === 'play' && !showtime.start()) ui.toast('Nada tiene horario: ponlo con M');
+  };
+  music.onStart = () => {
+    sheets.close();
+    void begin();
+  };
+
+  /** Pone un show guardado o recibido en su lugar, a su hora y con su clima. */
+  const arrangeShow = (p: Plan) => {
+    enter(Object.hasOwn(PLACES, p.place) ? (p.place as PlaceId) : place.id);
+    if (Object.hasOwn(HOURS, p.hour)) daylight.set(p.hour as HourId, place);
+    if (Object.hasOwn(WEATHERS, p.weather)) weather.set(p.weather as WeatherId, true);
+    ui.markHour(daylight.kind);
+    ui.markWeather(weather.kind);
+    game.load(p);
+    const { x, z, yaw, pitch } = p.view;
+    if (!place.solids.some((b) => x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3)) player.pos.set(x, 0, z);
+    player.yaw = yaw;
+    player.pitch = pitch;
+  };
+  let showName = 'Mi show';
+  const share = new SharePanel(shows, () => {
+    const past = game.over && !!game.before, layout = past ? game.before : game.layout();
+    if (!layout?.items.length) return null;
+    const { pos, yaw, pitch } = player;
+    return {
+      past, plan: {
+        name: showName, place: place.id, hour: daylight.kind, weather: weather.kind, view: { x: pos.x, z: pos.z, yaw, pitch }, ...layout,
+        song: layout.items.some((i) => i.cue !== null) ? (showtime.song?.name.slice(0, 60) ?? '') : '',
+      },
+    };
+  }, applySettings);
+  sheets.onOpen.share = () => share.enter();
+  share.onLoad = (p) => {
+    dropGift();
+    showName = p.name;
+    arrangeShow(p);
+    sheets.close();
+    ui.play.click();
+    ui.toast(p.items.some((i) => i.cue !== null) ? `«${p.name}» está armado: M lo empieza` : `«${p.name}» está armado`);
+  };
+
+  /** Show que llegó por enlace y espera a que se pulse «Ver el show». */
+  let gift: Plan | null = null;
+  const dropGift = () => {
+    if (!gift) return;
+    gift = null;
+    ui.gift(null);
+  };
+  const code = codeInAddress();
+  if (code) void decodePlan(code).then((p) => {
+    if (!p) {
+      document.getElementById('lead')!.textContent = 'Ese enlace llegó incompleto. Pide que te lo manden otra vez.';
+      return;
+    }
+    if (mode !== 'cover') return;
+    gift = autoCues(p);
+    showName = p.name;
+    arrangeShow(gift);
+    ui.gift(`Te mandaron un show: «${p.name}».${p.song ? ` Va con la canción «${p.song}»: si la tienes, ponla en «Crea tu show».` : ''}`);
+  });
+  // Pegar otro enlace en la misma pestaña no recarga la página por sí solo.
+  addEventListener('hashchange', () => { if (codeInAddress()) location.reload(); });
+
+  // --- Video ---
+  let footage: Blob[] = [];
+  sheets.onOpen.film = () => film.enter();
+  sheets.onClose.film = () => film.leave();
+  film.onRecord = async (size, seconds) => {
+    sheets.close();
+    await audio.wake();
+    if (!replay.take.ready) return;
+    land();
+    format = size;
+    canvas.classList.add('film');
+    // Vertical es angosto: con la lente normal, los estallidos se saldrían por los lados.
+    replay.widen = size.h > size.w ? 1.32 : 1;
+    resize();
+    mode = 'replay';
+    ui.showMenu(false, false);
+    replay.start(seconds ? replay.highlight(seconds) : undefined);
+    footage = camcorder.start(canvas, audio.tap(), size.quality);
+  };
+  /** Cierra la grabación. A medias no sirve, así que solo se entrega si llegó al final. */
+  const wrap = async (whole: boolean) => {
+    const { pace } = camcorder, quality = format!.quality;
+    format = null;
+    canvas.classList.remove('film');
+    replay.widen = 1;
+    resize();
+    mode = 'pause';
+    ui.showMenu(true, true);
+    sheets.open('film');
+    const video = await camcorder.stop(footage);
+    audio.pause(true);
+    footage = [];
+    if (whole) film.result(video, pace, quality);
+    else film.message('Se canceló el video. Puedes grabarlo otra vez.');
+  };
+
   let everLocked = false;
   const capture = async (retry = true) => {
     try {
@@ -224,6 +380,13 @@ function boot() {
     ui.showMenu(false, false);
     ui.play.blur();
     void capture();
+    if (rookie) ui.toast('Camina con W A S D y mira con el mouse. Esc abre el menú, con todos los controles');
+    rookie = false;
+    if (!gift) return;
+    const { pitch } = gift.view;
+    dropGift();
+    player.pitch = pitch;
+    void audio.wake().then(() => { if (mode === 'play') showtime.start(); });
   };
   ui.midnight.onclick = () => {
     ui.play.click();
@@ -247,10 +410,11 @@ function boot() {
     mode = 'replay';
     replay.start();
   };
-  const back = () => {
+  const back = (whole = false) => {
     if (mode !== 'replay') return;
     replay.stop();
     ui.replay(null);
+    if (camcorder.running) return void wrap(whole);
     mode = 'play';
   };
   document.addEventListener('pointerlockchange', () => {
@@ -267,8 +431,16 @@ function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { back(); pause(); } });
 
   addEventListener('keydown', (e) => {
+    if (sheets.current) {
+      if (e.code === 'Escape') sheets.close();
+      return;
+    }
     if (mode === 'replay' && !e.repeat) {
       if (/^(KeyV|Escape)$/.test(e.code)) back();
+      else if (e.code === 'KeyG' && !camcorder.running) {
+        back();
+        openSheet('film');
+      }
       else if (/^(Space|Enter|Tab)$/.test(e.code)) {
         e.preventDefault();
         replay.next();
@@ -301,9 +473,12 @@ function boot() {
     else if (e.code === 'KeyF') { if (drone.flying) game.place(); else game.grab(); }
     else if (e.code === 'KeyQ') game.link();
     else if (e.code === 'KeyV') watch();
+    else if (e.code === 'KeyB') openSheet('cakes');
+    else if (e.code === 'KeyM') openSheet('music');
     else if (e.code === 'KeyT') ui.toggleGoals();
     else if (e.code === 'KeyX') game.removeTarget();
     else if (e.code === 'KeyR' && !e.ctrlKey) {
+      showtime.stop();
       game.clear();
       crowd.hush();
     }
@@ -371,12 +546,13 @@ function boot() {
     smoke.update(now);
     sparks.update(now, camera, renderer.domElement.width, h);
   };
-  const frame = (dt: number) => {
+  /** Un paso del juego; con `draw` en false solo avanza, para alcanzar a la música sin pintar de más. */
+  const frame = (dt: number, draw = true) => {
     if (mode === 'replay') {
       const t = replay.update(dt);
-      if (t === null) back();
+      if (t === null) back(true);
       else {
-        ui.replay(replay.label, replay.progress);
+        ui.replay(replay.label, replay.progress, camcorder.running);
         weather.update(dt, t, camera.position, lights.skyGlow);
         scenery(dt, t);
       }
@@ -400,6 +576,7 @@ function boot() {
       show.timeline.update(show.now);
       weather.update(dt, show.now, camera.position, lights.skyGlow);
       if (mode === 'play') {
+        showtime.update(dt);
         game.update(dt);
         newYear.update(dt, new Date());
       }
@@ -412,10 +589,12 @@ function boot() {
         smoke.emit({ p: { x, y: show.body.y + 0.4 + Math.random() * 1.2, z }, v: { x: 0, y: 0, z: 0 }, birth: show.now, life: 14, size: 3.4, grow: 0.12, alpha: 0.13, gravity: 0, drag: 0.4 });
       }
       scenery(dt, show.now);
-      if (mode === 'play' && replay.record(game.burning || newYear.celebrating) && reminders-- > 0) ui.toast('Pulsa V para ver la repetición de tu show');
+      if (mode === 'play' && replay.record(game.burning || newYear.celebrating || showtime.running) && reminders-- > 0) ui.toast('Pulsa V para ver la repetición de tu show y guardarla en video');
     }
+    if (!draw) return;
     weather.reflect(renderer, scene, camera);
     composer.render(dt);
+    if (camcorder.running) camcorder.tick();
   };
 
   let last = performance.now();
@@ -425,17 +604,19 @@ function boot() {
     last = t;
     // Si la computadora va justa varios segundos, baja la resolución un escalón.
     slow = real > 1 / 36 && real < 0.5 ? slow + real : Math.max(0, slow - real * 2);
-    if (slow > 2.5 && step < STEPS.length - 1 && !document.hidden) {
+    if (slow > 2.5 && !format && step < STEPS.length - 1 && !document.hidden) {
       step++;
       slow = 0;
       resize();
     }
-    frame(Math.min(real, 0.05));
+    // Con música no se puede ir más lento que el reloj: si un cuadro tarda, se dan varios pasos y se pinta el último.
+    const steps = showtime.running || mode === 'replay' ? Math.min(8, Math.max(1, Math.ceil(real / 0.05))) : 1;
+    for (let i = 1; i <= steps; i++) frame(Math.min(real / steps, 0.05), i === steps);
   });
 
   if (import.meta.env.DEV) {
     void import('./dev').then((m) => m.installDev({
-      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, place: () => place, quality: () => STEPS[step],
+      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, showtime, sheets, camcorder, picker, place: () => place, quality: () => STEPS[step],
       setMode: (m2: typeof mode) => { mode = m2; ui.showMenu(m2 !== 'play', false); },
     }));
   }

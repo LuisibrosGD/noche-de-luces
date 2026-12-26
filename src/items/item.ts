@@ -3,9 +3,10 @@ import { Body } from '../core/body';
 import type { Vec } from '../core/ballistics';
 import type { LoopHandle } from '../engine/audio';
 import { castillo } from './castle';
-import { bang, candela, cohete, torta, volcan } from './effects';
+import { bang, candela, cohete, torta, tuya, volcan } from './effects';
 import { buscapies, cascada, trompo } from './ground';
-import { buildModel, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
+import { type Cake } from '../core/cake';
+import { buildModel, dressCake, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
 import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
@@ -26,6 +27,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito, barril, bomba,
   paracaidas, silbador, tapete, humo, drones,
   llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos,
+  tuya1: tuya, tuya2: tuya, tuya3: tuya, tuya4: tuya, tuya5: tuya, tuya6: tuya,
 };
 
 /** Chisporroteo de una mecha encendida en `p`. */
@@ -73,6 +75,10 @@ export class Item {
   /** Lo que el efecto hace en cada cuadro y lo que hay que apagar si se interrumpe. */
   effect: ((t: number, dt: number) => void) | null = null;
   stopEffect: (() => void) | null = null;
+  /** Ya se disparó y quedó listo otra vez, como el mortero de la bomba. */
+  reused = false;
+  /** En qué segundo del show programado luce; null si nadie lo programó. */
+  cue: number | null = null;
   /** Movimiento mientras espera a que lo enciendan. */
   arrive: (() => void) | null = null;
   private curve: THREE.QuadraticBezierCurve3;
@@ -81,13 +87,14 @@ export class Item {
   private hiss: LoopHandle | null = null;
   private spin = 0;
 
-  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show) {
+  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, /** Receta, si es una torta del jugador. */ readonly cake: Cake | null = null) {
     const spec = SPECS[type];
     this.group.position.set(position.x, position.y, position.z);
     this.group.rotation.y = yaw;
     this.group.add(buildModel(type));
     if (isRocket(type)) this.group.add(rocketBody(type));
     if (type === 'humo') paintCan(this.group, id);
+    if (cake) dressCake(this.group, cake);
     const a = new THREE.Vector3(...spec.fuseFrom);
     const b = new THREE.Vector3(...spec.fuseTo);
     const bow = Math.abs(a.y - b.y) > 1 ? 0 : 0.03;
@@ -100,6 +107,7 @@ export class Item {
   }
 
   get spec() { return SPECS[this.type]; }
+  get name() { return this.cake?.name ?? this.spec.name; }
 
   world(x: number, y: number, z: number) {
     return this.group.localToWorld(new THREE.Vector3(x, y, z));
@@ -116,6 +124,13 @@ export class Item {
     this.since = this.show.now;
     if (this.spec.electric) this.show.audio.play('click', this.tip(), { gain: 0.7, rate: 1.6 });
     else this.hiss = this.show.audio.loop('hiss', this.tip(), 0.5, 1.15);
+    return true;
+  }
+
+  /** Enciende sin esperar la mecha, como en los shows que se disparan con cables. */
+  fire() {
+    if (this.state !== 'idle') return false;
+    this.start();
     return true;
   }
 
@@ -208,6 +223,7 @@ export class Item {
 
   /** Queda listo para encenderse de nuevo. */
   reload() {
+    this.reused = true;
     this.effect = null;
     this.state = 'idle';
     this.fuse.visible = !this.spec.electric;

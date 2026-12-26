@@ -19,7 +19,9 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 | Clic derecho | Unir mechas para armar un show |
 | X, R | Quitar uno, limpiar todo |
 | P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas lo que se puede aventar |
-| V | Ver la repetición de tu show; clic cambia de cámara |
+| V | Ver la repetición de tu show; clic cambia de cámara y G la guarda en video |
+| B | Armar tus tortas |
+| M | Show con música |
 | T | Ver los retos |
 
 ## Pirotecnia
@@ -29,9 +31,13 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 - **Mano:** petardo, bengala, paloma y buscapiés.
 - **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones.
 - **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana y salva de 21 camaretazos.
+- **Tuyas:** seis tortas que armas tú: tiros, efectos, colores, dirección, ritmo y nombre.
 
 ## Además
 
+- Show con música: eliges una canción tuya y en qué segundo luce cada cosa, o dejas que se acomode sola.
+- Guarda tu show o mándalo por enlace para que otra persona lo vea.
+- Video de tu show, vertical u horizontal, para mandarlo por WhatsApp o subirlo a TikTok.
 - Atardecer, noche o madrugada con neblina.
 - Clima despejado, con viento, con llovizna o con nieve que cuaja en techos y calles y guarda las huellas.
 - Repetición de tu show desde cinco cámaras.

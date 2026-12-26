@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import type { ItemType } from '../core/catalog';
+import { totalShots, type Cake } from '../core/cake';
+import { isTuya, TUYAS, type ItemType, type TuyaId } from '../core/catalog';
 import { SALUTE } from '../core/schedule';
+import { C } from './palette';
 import { seeded } from '../core/random';
 import { createPerson } from '../world/people';
 import { canvasTexture } from '../world/textures';
@@ -44,7 +46,10 @@ export const FOOTPRINT: Partial<Record<ItemType, number[]>> = {
 
 export const isRocket = (t: ItemType): t is 'cohete' | 'paracaidas' => t === 'cohete' || t === 'paracaidas';
 
+const TUYA: Spec = { name: 'Tu torta', fuse: 4.6, fuseFrom: [0.2, 0.09, 0.08], fuseTo: [0.37, 0.04, 0.16], room: 0.3, scare: 4 };
+
 export const SPECS: Record<ItemType, Spec> = {
+  ...(Object.fromEntries(TUYAS.map((t) => [t, TUYA])) as Record<TuyaId, Spec>),
   petardo: { name: 'Petardo', fuse: 3.2, fuseFrom: [0, 0.17, 0], fuseTo: [0.07, 0.23, 0.03], room: 0.12, scare: 4 },
   bengala: { name: 'Bengala', fuse: 0, fuseFrom: [0, 0, 0], fuseTo: [0, 0, 0], room: 0, scare: 0 },
   volcan: { name: 'Volcán', fuse: 3, fuseFrom: [0, 0.3, 0], fuseTo: [0.09, 0.38, 0.03], room: 0.14, scare: 3.6 },
@@ -580,9 +585,51 @@ function bee(m: ReturnType<typeof materials>) {
   return b;
 }
 
+/** Dónde va cada tubo de una torta propia: en cuadrícula, tan apretada como tiros tenga. */
+export function cakeTube(i: number, total: number) {
+  const n = Math.ceil(Math.sqrt(total)), gap = 0.36 / n;
+  return { x: ((i % n) - (n - 1) / 2) * gap, z: (Math.floor(i / n) - (Math.ceil(total / n) - 1) / 2) * gap };
+}
+
+const wraps = new Map<string, THREE.Material>();
+/** Envuelve la caja con el nombre y los colores que eligió el jugador, y le pone sus tubos. */
+export function dressCake(g: THREE.Group, cake: Cake) {
+  const m = M(), css = (c: keyof typeof C, k: number) => `rgb(${C[c].map((v) => Math.round(255 * Math.sqrt(v) * k)).join()})`;
+  const used = [...new Set(cake.stages.filter((s) => s.shots).flatMap((s) => s.colors))];
+  const key = cake.name + used.join();
+  let wrap = wraps.get(key);
+  if (!wrap) {
+    const [a, b = a] = used;
+    const spots: Draw = (c, w, h) => used.forEach((u, k) => {
+      c.fillStyle = css(u, 1);
+      for (let i = 0; i < 9; i++) {
+        const n = i * used.length + k;
+        starPath(c, ((n * 0.618) % 1) * w, ((n * 0.377 + 0.08) % 1) * h, h * (0.05 + 0.05 * ((n * 0.77) % 1)));
+        c.fill();
+      }
+    });
+    wraps.set(key, (wrap = mat({ map: label(1024, 256, [css(a, 0.55), css(b, 0.3)], cake.name.toUpperCase(), '#fff3cf', spots) })));
+  }
+  const box = g.getObjectByName('caja') as THREE.Mesh;
+  box.material = [wrap, wrap, m.foil, m.paper, wrap, wrap];
+  const total = totalShots(cake), r = Math.min(0.03, (0.36 / Math.ceil(Math.sqrt(total))) * 0.42);
+  const tubes = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, 0.014, 12), m.tube, total), at = new THREE.Matrix4();
+  for (let i = 0; i < total; i++) {
+    const p = cakeTube(i, total);
+    tubes.setMatrixAt(i, at.makeTranslation(p.x, 0.243, p.z));
+  }
+  g.add(tubes);
+}
+
 export function buildModel(type: ItemType): THREE.Group {
   const m = M();
   const g = new THREE.Group();
+  if (isTuya(type)) {
+    const box = mesh(new THREE.BoxGeometry(0.4, 0.24, 0.4), [m.cake, m.cake, m.foil, m.paper, m.cake, m.cake], 0, 0.12);
+    box.name = 'caja';
+    g.add(box);
+    return g;
+  }
   switch (type) {
     case 'petardo':
       g.add(mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.165, 18).rotateY(-Math.PI / 2), [m.red, m.clay, m.paper], 0, 0.0825));

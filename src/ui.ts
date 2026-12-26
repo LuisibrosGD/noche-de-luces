@@ -1,4 +1,5 @@
-import { GROUP_IDS, groupOf, GROUPS, type GroupId, type ItemType } from './core/catalog';
+import type { Cake } from './core/cake';
+import { GROUP_IDS, groupOf, GROUPS, TUYAS, type GroupId, type ItemType, type TuyaId } from './core/catalog';
 import { THROWABLE } from './items/models';
 import type { Hud } from './game';
 import { CHALLENGES, type Challenges } from './core/challenges';
@@ -11,7 +12,10 @@ import { WEATHERS } from './world/weather';
 const icon = (body: string) =>
   `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const SPIT = 'M25 3v3M28.500 8h-3M27.500 4.500l-1.500 1.500';
-const LOOK: Record<ItemType, [string, string]> = {
+const TUYA = icon('<path d="M5 17h22v12H5z"/><path d="m16 19 1.200 2.600 2.800.300-2.100 1.900.600 2.800-2.500-1.400-2.500 1.400.600-2.800-2.100-1.900 2.800-.300z"/><path d="M9 13 7 7M16 12V4M23 13l2-6"/>');
+/** Nombre corto y dibujo de cada artículo. */
+export const LOOK: Record<ItemType, [string, string]> = {
+  ...(Object.fromEntries(TUYAS.map((t) => [t, ['', TUYA]])) as Record<TuyaId, [string, string]>),
   petardo: ['Petardo', icon(`<rect x="11" y="12" width="9" height="17" rx="1.500"/><path d="M11 17h9M11 24h9M15.500 12c0-4 3-5 7-5"/><path d="${SPIT}"/>`)],
   bengala: ['Bengala', icon('<path d="M7 29 17 14"/><path d="M20 3v5M20 13v4M12.500 10H17M23 10h5M14.500 4.500l3 3M22.500 12.500l3 3M25.500 4.500l-3 3"/>')],
   volcan: ['Volcán', icon('<path d="M13 17 7 29h18l-6-12zM10.500 23h11"/><path d="M16 13V8M12 13c-.5-4-3-6-6-6M20 13c.5-4 3-6 6-6M16 4v0"/>')],
@@ -43,21 +47,16 @@ const LOOK: Record<ItemType, [string, string]> = {
   torta: ['Torta', icon('<path d="M5 17h22v12H5zM5 22h22M9 17v-3M16 17v-3M23 17v-3M9 10 7 5M16 10V4M23 10l2-5"/>')],
 };
 
-const GROUP_NAMES: Record<GroupId, string> = { suelo: 'Suelo', aire: 'Aire', mano: 'Mano', especiales: 'Especiales', peru: 'Perú' };
+const GROUP_NAMES: Record<GroupId, string> = { suelo: 'Suelo', aire: 'Aire', mano: 'Mano', especiales: 'Especiales', peru: 'Perú', tuyas: 'Tuyas' };
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Opciones de una sola elección; devuelve cómo marcar una desde el código. */
-function chips(id: string, options: Record<string, string>, onPick: (v: string) => void) {
-  const box = el(id);
-  for (const [value, text] of Object.entries(options)) {
-    const l = document.createElement('label');
-    l.className = 'chip';
-    l.innerHTML = `<input type="radio" name="${id}" value="${value}"><span>${text}</span>`;
-    l.querySelector('input')!.onchange = () => onPick(value);
-    box.append(l);
-  }
-  return (value: string) => { box.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.checked = true; };
+/** Llena una lista desplegable; devuelve cómo marcar una opción desde el código. */
+function choice(id: string, options: Record<string, string>, onPick: (v: string) => void) {
+  const box = el<HTMLSelectElement>(id);
+  for (const [value, text] of Object.entries(options)) box.add(new Option(text, value));
+  box.onchange = () => onPick(box.value);
+  return (value: string) => { box.value = value; };
 }
 
 export class Ui implements Hud, Billboard {
@@ -66,9 +65,9 @@ export class Ui implements Hud, Billboard {
   onPlace: (id: string) => void = () => {};
   onWeather: (id: string) => void = () => {};
   onHour: (id: string) => void = () => {};
-  readonly markPlace = chips('place', Object.fromEntries(Object.entries(PLACES).map(([k, v]) => [k, v.name])), (v) => this.onPlace(v));
-  readonly markHour = chips('hour', HOURS, (v) => this.onHour(v));
-  readonly markWeather = chips('weather', WEATHERS, (v) => this.onWeather(v));
+  readonly markPlace = choice('place', Object.fromEntries(Object.entries(PLACES).map(([k, v]) => [k, v.name])), (v) => this.onPlace(v));
+  readonly markHour = choice('hour', HOURS, (v) => this.onHour(v));
+  readonly markWeather = choice('weather', WEATHERS, (v) => this.onWeather(v));
   readonly play = el<HTMLButtonElement>('play');
   readonly volume = el<HTMLInputElement>('volume');
   readonly sense = el<HTMLInputElement>('sense');
@@ -81,6 +80,11 @@ export class Ui implements Hud, Billboard {
       `<div class="slot${THROWABLE.includes(t) ? ' light' : ''}" data-t="${t}"><b>${i + 1}</b>${LOOK[t][1]}<span>${LOOK[t][0]}</span></div>`;
     el('bar').innerHTML = `<div class="tabs"><kbd>Tab</kbd>${GROUP_IDS.map((g) => `<span data-g="${g}">${GROUP_NAMES[g]}</span>`).join('')}</div>`
       + GROUP_IDS.map((g) => `<div class="group" data-g="${g}">${GROUPS[g].map(slot).join('')}</div>`).join('');
+  }
+
+  /** Pone en la barra los nombres que el jugador les dio a sus tortas. */
+  nameCakes(cakes: Cake[]) {
+    TUYAS.forEach((t, i) => { document.querySelector(`.slot[data-t="${t}"] span`)!.textContent = cakes[i].name; });
   }
 
   clock(text: string) {
@@ -101,7 +105,7 @@ export class Ui implements Hud, Billboard {
     const rows = CHALLENGES.map((g) => `<li${c.has(g.id) ? ' class="done"' : ''}>${g.title}</li>`).join('');
     const count = `Retos: ${c.list.length} de ${CHALLENGES.length}`;
     el('goals').innerHTML = `<strong>${count}</strong><ul class="goals">${rows}</ul>`;
-    document.querySelector('#list summary')!.textContent = count;
+    el('list-count').textContent = `Llevas ${c.list.length} de ${CHALLENGES.length}. Son opcionales: no dan ni quitan nada.`;
     document.querySelector('#list ul')!.innerHTML = rows;
   }
 
@@ -116,13 +120,23 @@ export class Ui implements Hud, Billboard {
   }
 
   /** Nombre de la cámara y avance de la repetición, o null cuando no hay. */
-  replay(name: string | null, progress = 0) {
+  replay(name: string | null, progress = 0, filming = false) {
+    el('replay').classList.toggle('film', filming);
+    el('replay-title').textContent = filming ? 'Grabando' : 'Repetición';
+    el('replay-keys').hidden = filming;
+    el('film-keys').hidden = !filming;
     el('replay').hidden = name === null;
     el('hud').hidden = name !== null;
     if (name === null) return;
     const b = el('camera');
     if (b.textContent !== name) b.textContent = name;
     el('replay').style.setProperty('--p', `${(progress * 100).toFixed(1)}%`);
+  }
+
+  /** Portada de un show que llegó por enlace; null la deja como siempre. */
+  gift(text: string | null) {
+    el('lead').textContent = text ?? 'La noche es tuya y la pirotecnia no se acaba.';
+    this.play.textContent = text === null ? 'Empezar' : 'Ver el show';
   }
 
   toggleGoals() { el('goals').hidden = !el('goals').hidden; }
@@ -149,10 +163,9 @@ export class Ui implements Hud, Billboard {
   showMenu(on: boolean, paused: boolean) {
     el('menu').hidden = !on;
     el('hud').hidden = on;
-    if (on) el('when').textContent = `Faltan ${remaining(secondsToNewYear(new Date()))} para Año Nuevo.`;
+    if (on) el('when').textContent = `Faltan ${remaining(secondsToNewYear(new Date()))} para Año Nuevo`;
     if (!paused) return;
     this.play.textContent = 'Seguir';
-    el<HTMLDetailsElement>('help').open = false;
     el('lead').textContent = 'En pausa. Todo sigue donde lo dejaste.';
   }
 }

@@ -5,7 +5,9 @@ import { fuseSpit, Item } from './items/item';
 import type { Vec } from './core/ballistics';
 import type { Threat } from './core/crowdRules';
 import { flyCan } from './items/toys';
-import { TYPES, type ItemType } from './core/catalog';
+import { type Cake, STARTERS } from './core/cake';
+import { isTuya, TUYAS, TYPES, type ItemType } from './core/catalog';
+import type { Plan } from './core/plan';
 import { buildModel, BULK, FOOTPRINT, isRocket, POST_X, rocketBody, SPECS, THROWABLE } from './items/models';
 import { randomKind, type Show } from './items/show';
 import type { Player } from './player';
@@ -22,6 +24,9 @@ export interface Hud {
   hint(html: string, progress?: number): void;
   toast(text: string): void;
 }
+
+/** Lo colocado y sus mechas, tal como se guarda y se comparte. */
+export type Layout = Pick<Plan, 'items' | 'links'>;
 
 /** Reglas de juego: colocar, unir, encender y retirar. */
 export class Game {
@@ -56,6 +61,10 @@ export class Game {
   /** Vecino que el jugador tiene enfrente, y cómo saludarlo. */
   neighbor: () => { name: string; greet: () => void } | null = () => null;
   readonly hands: Hands;
+  /** Las tortas del jugador, en el orden de la barra. */
+  cakes: Cake[] = STARTERS;
+  /** Cómo estaba todo justo antes de encender el último show, para volver a armarlo o compartirlo. */
+  before: Layout | null = null;
 
   constructor(
     scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private show: Show,
@@ -103,10 +112,62 @@ export class Game {
     if (!this.spot) return this.hud.toast('Mira al suelo para colocarlo');
     if (!this.spot.ok) return this.hud.toast('Aquí no cabe');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: enciende algunos o limpia con R');
-    const item = new Item(this.nextId++, this.selected, this.spot.p, this.player.yaw, this.show);
+    this.put(this.selected, this.spot.p, this.player.yaw);
+    this.show.audio.play('step', this.spot.p, { gain: 0.5, rate: 1.6, echo: 0 });
+  }
+
+  private put(type: ItemType, p: Vec, yaw: number, cake: Cake | null = isTuya(type) ? structuredClone(this.cakes[TUYAS.indexOf(type)]) : null) {
+    const item = new Item(this.nextId++, type, p, yaw, this.show, cake);
     this.items.set(item.id, item);
     this.world.add(item.group);
-    this.show.audio.play('step', this.spot.p, { gain: 0.5, rate: 1.6, echo: 0 });
+    return item;
+  }
+
+  /** Nombre de lo elegido; las tortas propias llevan el que les puso el jugador. */
+  private get chosen() { return isTuya(this.selected) ? this.cakes[TUYAS.indexOf(this.selected)].name : SPECS[this.selected].name; }
+
+  /** Lo que el jugador tiene colocado y aún no enciende. */
+  get ready() { return [...this.items.values()].filter((i) => i.owner === 'jugador' && i.state === 'idle' && !i.held); }
+
+  /** Ya no queda nada nuevo por encender; un mortero vacío que sobró del último show no cuenta. */
+  get over() { return this.ready.every((i) => i.reused); }
+
+  /** A cuáles les llega el fuego por la mecha de otro: basta con encender uno de cada grupo. */
+  followers() {
+    const root = new Map(this.ready.map((i) => [i.id, i.id]));
+    const find = (id: number): number => (root.get(id) === id ? id : find(root.get(id)!));
+    for (const { a, b } of this.net.links) if (root.has(a) && root.has(b)) root.set(Math.max(find(a), find(b)), Math.min(find(a), find(b)));
+    return new Set([...root.keys()].filter((id) => find(id) !== id));
+  }
+
+  /** Anota lo colocado. Las posiciones se redondean igual que en un enlace. */
+  layout(): Layout {
+    const all = this.ready, at = new Map(all.map((i, n) => [i.id, n])), r = (v: number) => Math.round(v * 100) / 100;
+    return {
+      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake })),
+      links: this.net.links.flatMap((l) => (at.has(l.a) && at.has(l.b) ? [[at.get(l.a)!, at.get(l.b)!] as [number, number]] : [])),
+    };
+  }
+
+  /** Vuelve a colocar un show guardado o recibido, quitando lo que hubiera. */
+  load(l: Layout) {
+    this.clear();
+    const made = l.items.slice(0, MAX_ITEMS).map((i) => {
+      const item = this.put(i.type, { x: i.x, y: this.show.place.height(i.x, i.z), z: i.z }, i.yaw, i.cake);
+      item.cue = i.cue;
+      return item;
+    });
+    for (const [a, b] of l.links) if (made[a] && made[b]) this.tie(made[a], made[b]);
+  }
+
+  /** Enciende a distancia uno del show programado. */
+  fire(id: number) {
+    const i = this.items.get(id);
+    if (!i?.fire()) return;
+    i.cue = null;
+    this.net.ignite(id, this.show.now);
+    this.chain = 0;
+    this.started();
   }
 
   /** Enciende en la mano; la mecha ya corre. */
@@ -241,16 +302,20 @@ export class Game {
     }
     const a = from.tip(), b = t.tip();
     if (a.distanceTo(b) > LINK_MAX) return this.hud.toast('Quedan demasiado lejos');
-    const curve = this.cordCurve(a, b);
-    const l = this.net.link(from.id, t.id, curve.getLength());
-    if (!l) this.hud.toast('Esas mechas ya están unidas');
-    else {
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, LINK_STEPS, 0.005, 5), this.cordMaterial);
-      this.world.add(mesh);
-      this.cords.set(l, { mesh, curve });
-    }
+    if (!this.tie(from, t)) this.hud.toast('Esas mechas ya están unidas');
     // Se sigue desde el último para encadenar varios sin repetir pasos.
     this.linkFrom = t;
+  }
+
+  /** Tiende una mecha entre los dos; false si ya la tenían. */
+  private tie(from: Item, to: Item) {
+    const curve = this.cordCurve(from.tip(), to.tip());
+    const l = this.net.link(from.id, to.id, curve.getLength());
+    if (!l) return false;
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, LINK_STEPS, 0.005, 5), this.cordMaterial);
+    this.world.add(mesh);
+    this.cords.set(l, { mesh, curve });
+    return true;
   }
 
   removeTarget() {
@@ -405,6 +470,7 @@ export class Game {
     if (this.held < (this.hands.sparkling ? HOLD / 2 : HOLD)) return;
     this.held = 0;
     this.holding = false;
+    if (!this.burning) this.before = this.layout();
     if (this.target.ignite()) {
       this.net.ignite(this.target.id, this.show.now);
       this.chain = 0;
@@ -435,7 +501,7 @@ export class Game {
     const t = this.target;
     if (this.remote) {
       return this.hud.hint(
-        t ? `Mantén ${key('E')} para encender a distancia: ${t.spec.name}`
+        t ? `Mantén ${key('E')} para encender a distancia: ${t.name}`
           : `${THROWABLE.includes(this.selected) ? `${key('Clic')} suelta: ${SPECS[this.selected].name} · ` : ''}${key('Espacio')} sube · ${key('Q')} baja · ${key('P')} regresa`,
         this.held / HOLD,
       );
@@ -448,7 +514,7 @@ export class Game {
     }
     if (t) {
       return this.hud.hint(
-        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : 'encender'} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
+        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
         this.held / HOLD,
       );
     }
@@ -459,7 +525,7 @@ export class Game {
     }
     if (this.spot?.taken) return this.hud.hint('Acércate para encenderlo');
     const toss = THROWABLE.includes(this.selected) ? `Mantén ${key('F')} para encender y aventar` : '';
-    const put = this.spot ? `${key('Clic')} coloca: ${SPECS[this.selected].name}` : '';
+    const put = this.spot ? `${key('Clic')} coloca: ${this.chosen}` : '';
     this.hud.hint([put, toss].filter(Boolean).join(' · '));
   }
 

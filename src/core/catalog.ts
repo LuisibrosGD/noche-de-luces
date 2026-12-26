@@ -5,6 +5,7 @@ export const GROUPS = {
   mano: ['petardo', 'bengala', 'paloma', 'buscapies'],
   especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'drones'],
   peru: ['llorona', 'avellanas', 'abejitas', 'rata', 'mamarata', 'chapana', 'camaretazos'],
+  tuyas: ['tuya1', 'tuya2', 'tuya3', 'tuya4', 'tuya5', 'tuya6'],
 } as const;
 
 export type GroupId = keyof typeof GROUPS;
@@ -12,6 +13,11 @@ export type ItemType = (typeof GROUPS)[GroupId][number];
 
 export const GROUP_IDS = Object.keys(GROUPS) as GroupId[];
 export const TYPES: readonly ItemType[] = GROUP_IDS.flatMap((g) => [...GROUPS[g]]);
+
+/** Las tortas que arma el jugador. */
+export type TuyaId = (typeof GROUPS)['tuyas'][number];
+export const TUYAS: readonly TuyaId[] = GROUPS.tuyas;
+export const isTuya = (t: ItemType): t is TuyaId => (TUYAS as readonly ItemType[]).includes(t);
 
 export const groupOf = (t: ItemType) => GROUP_IDS.find((g) => (GROUPS[g] as readonly ItemType[]).includes(t))!;
 

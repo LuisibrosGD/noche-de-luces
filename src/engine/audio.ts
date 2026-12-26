@@ -233,6 +233,11 @@ export class Audio {
   private buffers = new Map<SoundName, AudioBuffer[]>();
   private lastTake = new Map<SoundName, number>();
   private master!: GainNode;
+  /** Entrada y salida del tope final: por aquí entra la canción y de aquí sale el audio del video. */
+  private drive!: GainNode;
+  private limit!: WaveShaperNode;
+  /** Canción del show. `zero` es el instante del reloj de audio en que está su segundo 0. */
+  private song: { src: AudioBufferSourceNode; gain: GainNode; buffer: AudioBuffer; zero: number } | null = null;
   private muffle!: BiquadFilterNode;
   private echo!: ConvolverNode;
   private echoLevel!: GainNode;
@@ -302,9 +307,9 @@ export class Audio {
     this.bus = this.newBus(ctx);
     this.muffle.connect(comp);
     // Tope suave: por fuerte que sea el show, la salida nunca pasa de 1 y no cruje.
-    const drive = ctx.createGain();
+    const drive = (this.drive = ctx.createGain());
     drive.gain.value = 0.4;
-    const limit = ctx.createWaveShaper();
+    const limit = (this.limit = ctx.createWaveShaper());
     limit.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 2.5));
     comp.connect(drive).connect(limit).connect(this.master);
     this.master.connect(ctx.destination);
@@ -382,9 +387,56 @@ export class Audio {
     return b;
   }
 
+  /** Toca la canción desde el segundo `at`; si es negativo, empieza dentro de esos segundos. */
+  playSong(buffer: AudioBuffer, at = 0) {
+    this.stopSong();
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || at >= buffer.duration) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    // Un poco atrás de la pirotecnia, para que los tronidos se sigan oyendo.
+    gain.gain.value = 0.62;
+    src.connect(gain).connect(this.drive);
+    src.start(ctx.currentTime + Math.max(0, -at), Math.max(0, at));
+    this.song = { src, gain, buffer, zero: ctx.currentTime - at };
+  }
+
+  stopSong() {
+    const s = this.song;
+    if (!s) return;
+    this.song = null;
+    s.gain.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.04);
+    s.src.stop(this.ctx!.currentTime + 0.3);
+  }
+
+  /** Cuál suena, o está por empezar. */
+  get playing(): AudioBuffer | null { return this.song && this.ctx!.currentTime - this.song.zero < this.song.buffer.duration ? this.song.buffer : null; }
+
+  /** En qué segundo va la canción; negativo si aún no empieza y null si no hay o ya acabó. */
+  get songTime(): number | null {
+    if (!this.song || this.ctx!.state !== 'running') return null;
+    const t = this.ctx!.currentTime - this.song.zero;
+    return t < this.song.buffer.duration ? t : null;
+  }
+
+  /** Copia de todo lo que suena, para el video. No depende del volumen que tenga puesto el jugador. */
+  tap(): { stream: MediaStream; stop: () => void } | null {
+    if (!this.ctx) return null;
+    const out = this.ctx.createMediaStreamDestination();
+    this.limit.connect(out);
+    return { stream: out.stream, stop: () => this.limit.disconnect(out) };
+  }
+
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+  }
+
+  /** Despierta el sonido y espera a que de verdad corra; hay que llamarlo desde un clic. */
+  async wake() {
+    this.start();
+    // Sin salida de audio podría no despertar nunca: el show sigue en silencio.
+    await Promise.race([this.ctx!.resume(), new Promise((r) => setTimeout(r, 800))]);
   }
 
   pause(on: boolean) {
@@ -417,12 +469,15 @@ export class Audio {
   stash() {
     const ctx = this.ctx;
     if (!ctx) return () => {};
-    const live = this.bus, mine = (this.bus = this.newBus(ctx));
+    const live = this.bus, mine = (this.bus = this.newBus(ctx)), song = this.playing, at = this.song ? ctx.currentTime - this.song.zero : 0;
+    this.stopSong();
     for (const g of [live.dry, live.wet]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     return () => {
       for (const g of [mine.dry, mine.wet]) g.disconnect();
       for (const g of [live.dry, live.wet]) g.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
       this.bus = live;
+      this.stopSong();
+      if (song) this.playSong(song, at);
     };
   }
 

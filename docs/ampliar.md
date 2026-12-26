@@ -37,10 +37,15 @@ Según el caso:
 - Es grande y no se atraviesa caminando: `BULK` en `models.ts`.
 - Se puede volver a usar: `it.reload()` en vez de `it.spend()`, como la bomba en `big.ts`.
 - Lo encienden los vecinos: `THEIRS` en `crowd.ts`; lo del Tío Beto, en `SHOWOFF`.
+- Tarda en lucir después de encenderse, como un cohete: sus segundos en `LEAD` de `core/conductor.ts`. Si es vistoso, su peso en `WEIGHT`.
 - Lanza varias piezas que vuelan cada una por su lado: `Flock` en `peru.ts` las mueve, las choca y apaga su sonido.
 - Suelta piezas fuera de su grupo: agrégalas a `it.extras`.
 
 La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonidos o movimiento de sus piezas.
+
+## Una opción para las tortas propias
+
+En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existir en `palette.ts`), una dirección en `AIMS` y `tilt`, o un ritmo en `PACES` y `GAP`. El taller lo muestra solo; el dibujo de muestra está en `panels/cakes.ts`. No cambies el nombre interno de una opción ya publicada: está en las tortas guardadas y en los enlaces.
 
 ## Un lugar
 

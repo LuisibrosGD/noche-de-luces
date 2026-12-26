@@ -22,23 +22,46 @@
 </div>
 
 <div id="replay" hidden>
-  <p><strong>Repetición</strong> <span id="camera"></span></p>
-  <p><kbd>Clic</kbd> cambia de cámara · <kbd>V</kbd> regresa al juego</p>
+  <p><strong id="replay-title">Repetición</strong> <span id="camera"></span></p>
+  <p id="replay-keys"><kbd>Clic</kbd> cambia de cámara · <kbd>G</kbd> guarda el video · <kbd>V</kbd> regresa al juego</p>
+  <p id="film-keys" hidden><kbd>Clic</kbd> cambia de cámara · <kbd>Esc</kbd> cancela</p>
 </div>
 
 <main id="menu">
   <div class="panel">
     <h1>Noche de Luces</h1>
     <p class="lead" id="lead">La noche es tuya y la pirotecnia no se acaba.</p>
-    <fieldset id="place"><legend>Lugar</legend></fieldset>
-    <fieldset id="hour"><legend>Hora</legend></fieldset>
-    <fieldset id="weather"><legend>Clima</legend></fieldset>
-    <div class="go">
-      <button id="play">Empezar</button>
-      <button id="midnight" class="quiet">Adelantar a las doce</button>
+    <button id="play">Empezar</button>
+    <div class="scene">
+      <label>Lugar <select id="place"></select></label>
+      <label>Hora <select id="hour"></select></label>
+      <label>Clima <select id="weather"></select></label>
     </div>
-    <p class="when" id="when"></p>
-    <details id="help" open><summary>Controles</summary>
+    <p class="when"><span id="when"></span> <button id="midnight" class="link">Adelantar a las doce</button></p>
+    <nav>
+      <button class="link" data-sheet="create">Crea tu show</button>
+      <button class="link" data-sheet="help">Controles</button>
+      <button class="link" data-sheet="list">Retos</button>
+      <button class="link" data-sheet="settings">Ajustes</button>
+    </nav>
+  </div>
+</main>
+
+<section class="sheet" id="create" aria-labelledby="create-title" hidden>
+  <div class="page narrow">
+    <header><h2 id="create-title">Crea tu show</h2><button class="leave">Listo</button></header>
+    <div class="options">
+      <button data-sheet="cakes"><strong>Arma tu torta</strong><span>Elige tiros, efectos, colores y ritmo.</span></button>
+      <button data-sheet="music"><strong>Show con música</strong><span>Enciende cada cosa al compás de tu canción.</span></button>
+      <button data-sheet="share"><strong>Guardar o compartir</strong><span>Guarda lo que colocaste o mándalo por enlace.</span></button>
+      <button data-sheet="film"><strong>Video del show</strong><span>Descarga lo último que encendiste.</span></button>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="help" aria-labelledby="help-title" hidden>
+  <div class="page">
+    <header><h2 id="help-title">Controles</h2><button class="leave">Listo</button></header>
     <dl class="keys">
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>caminar, con <kbd>Shift</kbd> corres</dd></div>
       <div><dt><kbd>Espacio</kbd></dt><dd>saltar</dd></div>
@@ -49,18 +72,116 @@
       <div><dt><kbd>Clic derecho</kbd></dt><dd>unir mechas para armar tu show</dd></div>
       <div><dt><kbd>X</kbd> <kbd>R</kbd></dt><dd>quitar uno, limpiar todo</dd></div>
       <div><dt><kbd>P</kbd></dt><dd>volar un dron; con <kbd>Clic</kbd> sueltas petardos y palomas</dd></div>
-      <div><dt><kbd>V</kbd></dt><dd>ver la repetición de tu show</dd></div>
+      <div><dt><kbd>V</kbd></dt><dd>ver la repetición de tu show; ahí <kbd>G</kbd> la guarda en video</dd></div>
+      <div><dt><kbd>B</kbd> <kbd>M</kbd></dt><dd>armar tus tortas, show con música</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>ver los retos</dd></div>
     </dl>
-    </details>
-    <details id="list"><summary></summary><ul class="goals"></ul></details>
+  </div>
+</section>
+
+<section class="sheet" id="list" aria-labelledby="list-title" hidden>
+  <div class="page narrow">
+    <header><h2 id="list-title">Retos</h2><button class="leave">Listo</button></header>
+    <p id="list-count" class="soft"></p>
+    <ul class="goals"></ul>
+  </div>
+</section>
+
+<section class="sheet" id="settings" aria-labelledby="settings-title" hidden>
+  <div class="page narrow">
+    <header><h2 id="settings-title">Ajustes</h2><button class="leave">Listo</button></header>
     <div class="settings">
       <label>Volumen <input id="volume" type="range" min="0" max="1" step="0.01"></label>
       <label>Sensibilidad del mouse <input id="sense" type="range" min="0.3" max="2.5" step="0.05"></label>
       <label>Los vecinos también encienden <input id="hosts" type="checkbox" checked></label>
     </div>
   </div>
-</main>
+</section>
+
+<section class="sheet" id="cakes" aria-labelledby="cakes-title" hidden>
+  <div class="page">
+    <header><h2 id="cakes-title">Arma tu torta</h2><button class="leave">Listo</button></header>
+    <p class="soft">Tienes seis. Están en la barra, en la categoría Tuyas.</p>
+    <div id="cake-tabs" class="chips"></div>
+    <div class="cake-top">
+      <canvas id="cake-view"></canvas>
+      <div class="cake-side">
+        <label class="field">Nombre <input id="cake-name" type="text" autocomplete="off" spellcheck="false"></label>
+        <p id="cake-total" class="soft"></p>
+        <div class="go"><button id="cake-luck" class="quiet">Sorpréndeme</button><button id="cake-reset" class="quiet">Como estaba</button></div>
+      </div>
+    </div>
+    <div id="cake-stages"></div>
+  </div>
+</section>
+
+<section class="sheet" id="music" aria-labelledby="music-title" hidden>
+  <div class="page">
+    <header><h2 id="music-title">Show con música</h2><button class="leave">Listo</button></header>
+    <div class="go">
+      <button id="song-pick" class="quiet">Elegir canción</button>
+      <button id="song-play" class="quiet" hidden>Escuchar</button>
+      <button id="song-drop" class="quiet" hidden>Quitar canción</button>
+      <input id="song-file" type="file" accept="audio/*" hidden>
+    </div>
+    <p id="song-note" class="soft" role="status"></p>
+    <p id="show-empty">Primero coloca tu pirotecnia en el suelo, sin encenderla. Luego vuelve aquí a decir en qué segundo luce cada una.</p>
+    <button id="show-rearm" class="quiet">Volver a armar el último show</button>
+    <div id="show-body">
+      <div id="lanes"><div id="marks"></div><canvas id="wave"></canvas><i id="head"></i></div>
+      <p class="soft"><span id="head-time"></span> · Haz clic en la onda para oír desde ahí y arrastra cada dibujo a su momento.</p>
+      <div class="go">
+        <button id="cue-auto" class="quiet">Acomodar solo</button>
+        <button id="cue-clear" class="quiet">Quitar horarios</button>
+      </div>
+      <div id="cue-list"></div>
+      <div class="go last"><button id="show-start">Empezar el show</button><p id="cue-note" class="soft" role="status"></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="share" aria-labelledby="share-title" hidden>
+  <div class="page narrow">
+    <header><h2 id="share-title">Guardar o compartir</h2><button class="leave">Listo</button></header>
+    <p id="share-empty">No hay nada colocado. Pon tu pirotecnia en el suelo y vuelve aquí.</p>
+    <div id="share-body">
+      <p id="share-what" class="soft"></p>
+      <label class="field">Nombre <input id="share-name" type="text" autocomplete="off" spellcheck="false"></label>
+      <label class="field">Enlace <input id="share-link" type="text" readonly></label>
+      <div class="go"><button id="share-copy">Copiar enlace</button><button id="share-save" class="quiet">Guardar aquí</button></div>
+    </div>
+    <p id="share-note" role="status"></p>
+    <h3 id="saved-title">Guardados</h3>
+    <ul id="saved"></ul>
+  </div>
+</section>
+
+<section class="sheet" id="film" aria-labelledby="film-title" hidden>
+  <div class="page narrow">
+    <header><h2 id="film-title">Video del show</h2><button class="leave">Listo</button></header>
+    <p id="film-note" class="soft" role="status"></p>
+    <div id="film-result" hidden>
+      <video id="film-video" controls playsinline></video>
+      <div class="go"><a id="film-save" class="button">Descargar otra vez</a><button id="film-share" class="quiet" hidden>Mandar a otra aplicación</button></div>
+    </div>
+    <div id="film-body">
+      <fieldset><legend>Forma</legend>
+        <label class="chip"><input type="radio" name="film-format" value="vertical" checked><span>Vertical, para TikTok y estados</span></label>
+        <label class="chip"><input type="radio" name="film-format" value="horizontal"><span>Horizontal</span></label>
+      </fieldset>
+      <fieldset><legend>Calidad</legend>
+        <label class="chip"><input type="radio" name="film-quality" value="720" checked><span>720p, más ligero</span></label>
+        <label class="chip"><input type="radio" name="film-quality" value="1080"><span>1080p, más nítido</span></label>
+      </fieldset>
+      <fieldset><legend>Dura</legend>
+        <label class="chip"><input type="radio" name="film-length" value="30" checked><span>Lo mejor en 30 s</span></label>
+        <label class="chip"><input type="radio" name="film-length" value="60"><span>Lo mejor en 60 s</span></label>
+        <label class="chip"><input type="radio" name="film-length" value="0"><span>Completo</span></label>
+      </fieldset>
+      <div class="go"><button id="film-go">Grabar</button><p class="soft">Al terminar se descarga solo.</p></div>
+    </div>
+  </div>
+</section>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

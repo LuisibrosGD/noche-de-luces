@@ -4,7 +4,7 @@
 
 | Carpeta | Qué contiene | De qué depende |
 |---|---|---|
-| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, personajes y sus frases | De nada |
+| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, personajes y sus frases, receta de las tortas propias, golpes de una canción y lo que viaja en un enlace | De nada |
 | `src/engine` | Chispas, humo, luces, sonido, reflejos y la grabación de poses | `core` |
 | `src/world` | Lugares, cielo, hora, clima, nieve, agua y figuras de personas y animales | `core`, `engine` |
 | `src/items` | Artículos y sus efectos | `core`, `engine`, y de `world` el tipo `Place`, las texturas y las figuras |
@@ -15,6 +15,8 @@ Encima están las piezas que los unen:
 - `game.ts`: colocar, encender, unir mechas, aventar y limpiar.
 - `crowd.ts`: vecinos, perros y alarmas; `herd.ts`, los animales del rancho.
 - `replay.ts`: graba el show y lo repite.
+- `showtime.ts`: lee la canción y enciende cada cosa a su hora.
+- `panels/`: las hojas del menú (tortas, música, compartir y video). `Sheets` abre una a la vez. Las de controles, retos y ajustes solo son HTML.
 - `newYear.ts`: cuenta regresiva y festejo.
 - `player.ts` y `hands.ts`: caminar, saltar, mirar y las manos.
 - `drone.ts`: vuelo del dron y el jugador visto desde arriba.
@@ -86,6 +88,28 @@ Al repetir, `show.now` se detiene. Cada pieza guarda cómo estaba (`stash`), se 
 
 **Lo que no se graba:** cambios de color u opacidad de un material y lo que haga `place.tick` por su cuenta. Si algo de eso importa, va en `place.moods`.
 
+## Tortas propias
+
+`core/cake.ts` tiene lo que se puede elegir, `cakeSchedule` lo vuelve tiros y `readCake` arregla cualquier receta que llegue mal. Al colocar una torta, el artículo se queda con una copia de su receta (`it.cake`): cambiarla después en el taller no altera las que ya están en el suelo.
+
+## Show con música
+
+`Showtime` lleva la cuenta con el reloj de la canción (`audio.songTime`), no con el del juego. Si un cuadro tarda más de 50 ms, el bucle da varios pasos y pinta solo el último; sin eso, los estallidos se irían quedando atrás. `Conductor` enciende cada artículo antes de su horario según `LEAD`, lo que tarda en lucir.
+
+`findBeats` busca los golpes donde sube la fuerza de los graves y `arrange` reparte los artículos sobre ellos.
+
+La canción entra en el tope final del sonido, sin lugar ni eco. La repetición anota en qué segundo iba y la vuelve a poner ahí.
+
+## Enlaces
+
+`core/plan.ts` escribe el show como números, lo comprime y lo pone después de `#show=`. Esa parte de la dirección no se manda a ningún servidor. Un show de 80 artículos cabe en menos de 2,500 letras.
+
+El enlace lo pudo escribir cualquiera, así que `unpack` no confía en nada: tipos conocidos, números con tope y nombres sin símbolos de HTML. Desde un archivo o en `localhost`, el enlace apunta a la página publicada.
+
+## Video
+
+`panels/film.ts` graba el lienzo y una copia del sonido (`audio.tap`) mientras corre la repetición, así que tarda lo mismo que el video. Durante la grabación el lienzo mide lo mismo que el video (720p o 1080p), sin importar la ventana. Si salieron pocos cuadros por segundo, la pantalla lo dice. El navegador entrega el MP4 en trozos, y `core/mp4.ts` lo rearma de una pieza sin volver a comprimir. Sale en MP4 donde el navegador puede y, si no, en WebM. `bestWindow` elige el tramo con más estallidos.
+
 ## Clima y agua
 
 `weather.ts` mueve `WIND`, dibuja la lluvia y moja el piso poco a poco. El mar y los charcos usan un mismo reflejo (`mirror.ts`), que dibuja la escena otra vez a media resolución. Solo se calcula si hay mar o si el piso está mojado, y únicamente en un plano a la vez.
@@ -98,7 +122,7 @@ Lo demás lo genera `audio.ts` al empezar, a partir de recetas. `play` lo ubica 
 
 ## Lo que se guarda
 
-`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden y los retos cumplidos. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
+`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden, los retos cumplidos, las seis tortas y los shows guardados y la calidad del video. La canción y los videos no se guardan. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
 
 ## Rendimiento
 
@@ -114,5 +138,6 @@ dev.enter('playa')             // cambia de lugar
 dev.weather.set('nieve', true)  // true: ya cuajada
 dev.daylight.set('atardecer', dev.place())
 dev.newYear.rehearse(5)        // faltan 5 segundos
+dev.sheets.open('music')       // abre una hoja del menú
 dev.setMode('play'); dev.step(10)  // avanza 10 s de golpe
 ```

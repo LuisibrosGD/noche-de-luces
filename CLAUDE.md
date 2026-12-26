@@ -6,7 +6,7 @@ Simulador de pirotecnia en primera persona, en el navegador. TypeScript estricto
 - Qué es y qué reglas sigue: [docs/diseno.md](docs/diseno.md)
 - Cómo funciona por dentro: [docs/arquitectura.md](docs/arquitectura.md)
 - De dónde salen los sonidos y con qué licencia: [docs/sonidos.md](docs/sonidos.md)
-- Cómo agregar un artículo, lugar, vecino, reto, clima, hora, cámara o sonido: [docs/ampliar.md](docs/ampliar.md)
+- Cómo agregar un artículo, una opción de torta, lugar, vecino, reto, clima, hora, cámara o sonido: [docs/ampliar.md](docs/ampliar.md)
 
 ## Comandos
 
@@ -43,6 +43,10 @@ Antes de dar algo por terminado: `npm test`, `npm run build` y verlo en el naveg
 - **`show.eye` no es el jugador**: con el dron en el aire es la cámara. Para saber dónde está parado se usa `show.body`.
 - **Lo que un artículo saque de su grupo** va en `it.extras`, y lo que suene en bucle se apaga en `it.stopEffect`; si no, se queda al limpiar con R.
 - **La repetición mueve los objetos originales** y los regresa con `stash`. Lo que cambie la escena fuera de `game.world`, `crowd.group`, chispas, humo, luces y audio no se graba. Las ayudas que solo ve el jugador van en `game.tools`.
+- **El show con música va con `audio.songTime`**, no con `show.now`. Un artículo nuevo que tarde en lucir necesita su `LEAD` en `core/conductor.ts`.
+- **Los nombres internos de tortas, artículos y lugares viajan en los enlaces y en lo guardado**: cambiarlos rompe los shows ya compartidos. Si cambia el formato de `pack`, sube su número de versión y sigue leyendo el anterior.
+- **El MP4 que graba el navegador no se entrega tal cual**: viene en trozos y su cabecera solo dice lo que dura el primero, así que celulares y TikTok muestran 3 segundos. Pasa por `wholeMp4`.
+- **Todo lo que llega por enlace pasa por `unpack` o `readCake`** y se muestra con `textContent`.
 - **La niebla nunca se quita**, solo baja a densidad cero; los materiales aditivos llevan `fog: false`.
 - **Solo grabaciones CC0**, anotadas en `docs/sonidos.md`; una prueba lo revisa. Los MP3 de `src/sounds` los hace `tools/sonidos.py`, no se editan a mano.
 - El sonido de fondo del lugar se pide en `beds`; el del clima, en `weather.ts`. No se mezclan.
