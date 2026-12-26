@@ -7,6 +7,8 @@ import { canvasTexture } from './textures';
 /** Lado de una manzana con su media calle a cada orilla, en metros. */
 const TILE = 36;
 const REACH = 210;
+/** De qué colores es el pueblo. */
+export interface TownLook { walls: string[]; roofs: string[]; tanks: boolean }
 const WALLS = ['#c9653f', '#d2a03e', '#3f7f86', '#a8506a', '#5d8a56', '#c9b79a', '#7d6aa8', '#b5523c', '#8fa3b8', '#d9cdb4'];
 
 /** El resto del pueblo, que solo se ve desde el dron. */
@@ -59,7 +61,7 @@ const blocks = (lit: boolean) => canvasTexture(512, 512, (g, w) => {
  * Manzanas de casas alrededor de un lugar. `keep` es lo que ocupa el lugar y se deja libre;
  * `ground` limita el terreno, para que en la playa no tape el mar.
  */
-export function createTown(seed: number, keep: Box[], ground: Partial<Box> = {}, y = 0): Town {
+export function createTown(seed: number, keep: Box[], ground: Partial<Box> = {}, y = 0, look: TownLook = { walls: WALLS, roofs: ['#8f8a82', '#a8a298', '#8a3d24', '#6f6a66'], tanks: true }): Town {
   const r = seeded(seed), group = new THREE.Group(), walls = new Obstacles();
   const area = { x0: -REACH, x1: REACH, z0: -REACH, z1: REACH, ...ground };
   const houses: { m: THREE.Matrix4; top: THREE.Matrix4; tank: THREE.Matrix4 | null; wall: string; roof: string }[] = [];
@@ -77,7 +79,7 @@ export function createTown(seed: number, keep: Box[], ground: Partial<Box> = {},
       for (const row of [-1, 1]) {
         const w = range(r, 7.8, 9), d = range(r, 8, 10), h = r() < 0.35 ? range(r, 5.6, 6.5) : range(r, 3.1, 3.7);
         const x = cx + col * 9.2, z = cz + row * (13.4 - d / 2);
-        const wall = pick(r, WALLS), roof = pick(r, ['#8f8a82', '#a8a298', '#8a3d24', '#6f6a66']), tank = r() < 0.55;
+        const wall = pick(r, look.walls), roof = pick(r, look.roofs), tank = r() < 0.55 && look.tanks;
         if (!free(x, z, w / 2, d / 2)) continue;
         walls.box({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h + 0.3, z0: z - d / 2, z1: z + d / 2 });
         houses.push({

@@ -43,7 +43,7 @@ export class Showtime {
     const cued = this.game.ready.filter((i) => i.cue !== null);
     if (!cued.length) return false;
     this.game.before = this.game.layout();
-    this.conductor = new Conductor(cued.map((i) => ({ id: i.id, at: i.cue!, lead: leadOf(i.type) })));
+    this.conductor = new Conductor(cued.map((i) => ({ id: i.id, at: i.cue!, lead: leadOf(i.type, i.caliber) })));
     this.t = this.conductor.start;
     if (this.song) this.audio.playSong(this.song.buffer, this.t);
     return true;

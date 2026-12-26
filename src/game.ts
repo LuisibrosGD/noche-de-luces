@@ -6,8 +6,10 @@ import type { Vec } from './core/ballistics';
 import type { Threat } from './core/crowdRules';
 import { flyCan } from './items/toys';
 import { type Cake, STARTERS } from './core/cake';
+import { CALIBERS, type Caliber, CLASSIC, shellOf, turnCaliber } from './core/shells';
 import { isTuya, TUYAS, TYPES, type ItemType } from './core/catalog';
 import type { Plan } from './core/plan';
+import { any } from './items/palette';
 import { buildModel, BULK, FOOTPRINT, isRocket, POST_X, rocketBody, SPECS, THROWABLE } from './items/models';
 import { randomKind, type Show } from './items/show';
 import type { Player } from './player';
@@ -63,6 +65,8 @@ export class Game {
   readonly hands: Hands;
   /** Las tortas del jugador, en el orden de la barra. */
   cakes: Cake[] = STARTERS;
+  /** Pulgadas de la próxima bomba que coloque el jugador. */
+  caliber: Caliber = CLASSIC;
   /** Cómo estaba todo justo antes de encender el último show, para volver a armarlo o compartirlo. */
   before: Layout | null = null;
 
@@ -116,15 +120,26 @@ export class Game {
     this.show.audio.play('step', this.spot.p, { gain: 0.5, rate: 1.6, echo: 0 });
   }
 
-  private put(type: ItemType, p: Vec, yaw: number, cake: Cake | null = isTuya(type) ? structuredClone(this.cakes[TUYAS.indexOf(type)]) : null) {
-    const item = new Item(this.nextId++, type, p, yaw, this.show, cake);
+  private put(type: ItemType, p: Vec, yaw: number, cake: Cake | null = isTuya(type) ? structuredClone(this.cakes[TUYAS.indexOf(type)]) : null, caliber: Caliber = this.caliber) {
+    const item = new Item(this.nextId++, type, p, yaw, this.show, cake, caliber);
     this.items.set(item.id, item);
     this.world.add(item.group);
     return item;
   }
 
   /** Nombre de lo elegido; las tortas propias llevan el que les puso el jugador. */
-  private get chosen() { return isTuya(this.selected) ? this.cakes[TUYAS.indexOf(this.selected)].name : SPECS[this.selected].name; }
+  private get chosen() { return this.selected === 'bomba' ? `Bomba de ${this.caliber} pulgadas` : isTuya(this.selected) ? this.cakes[TUYAS.indexOf(this.selected)].name : SPECS[this.selected].name; }
+
+  /** Cuánto crece o encoge lo elegido respecto a su modelo. */
+  private get size() { return this.selected === 'bomba' ? shellOf(this.caliber).tube : 1; }
+
+  /** Cambia las pulgadas de la próxima bomba; false si lo elegido no es una bomba. */
+  resize(by: number) {
+    if (this.selected !== 'bomba' || this.remote) return false;
+    this.caliber = turnCaliber(this.caliber, by);
+    this.show.audio.play('click', this.show.eye, { gain: 0.4, rate: 1.3 });
+    return true;
+  }
 
   /** Lo que el jugador tiene colocado y aún no enciende. */
   get ready() { return [...this.items.values()].filter((i) => i.owner === 'jugador' && i.state === 'idle' && !i.held); }
@@ -144,7 +159,7 @@ export class Game {
   layout(): Layout {
     const all = this.ready, at = new Map(all.map((i, n) => [i.id, n])), r = (v: number) => Math.round(v * 100) / 100;
     return {
-      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake })),
+      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake, ...(i.caliber && { caliber: i.caliber }) })),
       links: this.net.links.flatMap((l) => (at.has(l.a) && at.has(l.b) ? [[at.get(l.a)!, at.get(l.b)!] as [number, number]] : [])),
     };
   }
@@ -153,11 +168,17 @@ export class Game {
   load(l: Layout) {
     this.clear();
     const made = l.items.slice(0, MAX_ITEMS).map((i) => {
-      const item = this.put(i.type, { x: i.x, y: this.show.place.height(i.x, i.z), z: i.z }, i.yaw, i.cake);
+      const item = this.put(i.type, { x: i.x, y: this.show.place.height(i.x, i.z), z: i.z }, i.yaw, i.cake, i.caliber ?? CLASSIC);
       item.cue = i.cue;
       return item;
     });
     for (const [a, b] of l.links) if (made[a] && made[b]) this.tie(made[a], made[b]);
+  }
+
+  /** Arma lo que ya espera al jugador en este lugar. */
+  furnish() {
+    const { standing = [], height } = this.show.place;
+    for (const { type, x, z, yaw } of standing) this.put(type, { x, y: height(x, z), z }, yaw);
   }
 
   /** Enciende a distancia uno del show programado. */
@@ -217,7 +238,7 @@ export class Game {
 
   /** Cabe algo de ese radio ahí. */
   vacant(x: number, z: number, room: number) {
-    return [...this.items.values()].every((i) => i.state === 'spent' || i.held || this.footprint(i.type, i.group.position, i.group.rotation.y).every((f) => Math.hypot(f.x - x, f.z - z) > i.spec.room + room));
+    return [...this.items.values()].every((i) => i.state === 'spent' || i.held || this.footprint(i.type, i.group.position, i.group.rotation.y).every((f) => Math.hypot(f.x - x, f.z - z) > i.room + room));
   }
 
   /** Puntos del suelo que ocupa; el tapete es largo y no basta con su centro. */
@@ -228,7 +249,7 @@ export class Game {
   /** Un vecino coloca y enciende algo suyo. */
   lend(type: ItemType, x: number, z: number) {
     if (this.items.size >= MAX_ITEMS) return;
-    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show);
+    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show, null, any(CALIBERS));
     item.owner = 'vecino';
     this.items.set(item.id, item);
     this.world.add(item.group);
@@ -252,7 +273,10 @@ export class Game {
   private get mine() {
     return [...this.items.values()].filter((i) => i.owner === 'jugador' && (i.state === 'fuse' || i.state === 'active') && !(i.type === 'cantoya' && i.group.position.y > 20));
   }
-  get burning() { return this.mine.length > 0; }
+  /** También cuenta la mecha que va de uno a otro; si no, un sistema largo parecería terminado a la mitad. */
+  get burning() {
+    return this.mine.length > 0 || this.net.burning || [...this.items.values()].some((i) => i.owner === 'jugador' && i.shining > this.show.now);
+  }
 
   /** Punto medio de lo que está encendido, para que las cámaras de la repetición sepan a dónde ir. */
   stage(): Vec | null {
@@ -276,7 +300,7 @@ export class Game {
       // Los dulces ya no asustan a nadie, ni el globo que va por el cielo.
       if (i.extras.length || i.group.position.y > 3) continue;
       const at = i.focus ?? i.group.position;
-      out.push({ x: at.x, z: at.z, r: i.spec.scare, y: i.type === 'castillo' ? 4 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
+      out.push({ x: at.x, z: at.z, r: i.spec.scare * i.size, y: i.type === 'castillo' ? 4 : i.type === 'castillon' ? 6 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
     }
     return out;
   }
@@ -329,11 +353,14 @@ export class Game {
   clear() {
     this.show.timeline.clear();
     for (const i of [...this.items.values()]) this.drop(i);
+    this.net.clear();
     this.hands.dropSparkler();
   }
 
-  private drop(i: Item) {
-    this.net.remove(i.id);
+  /** `over`: se retira porque ya terminó, no porque lo quitaran. */
+  private drop(i: Item, over = false) {
+    if (over) this.net.retire(i.id);
+    else this.net.remove(i.id);
     i.dispose();
     this.items.delete(i.id);
     if (this.linkFrom === i) this.linkFrom = null;
@@ -377,7 +404,7 @@ export class Game {
       this.current = i;
       show.actor = i.owner;
       const was = i.state;
-      if (!i.update(dt)) this.drop(i);
+      if (!i.update(dt)) this.drop(i, true);
       else if (was === 'active' && i.state === 'idle') this.net.rearm(i.id);
     }
     this.current = null;
@@ -391,7 +418,7 @@ export class Game {
     }
     this.player.extra = [...this.items.values()].flatMap((i) => {
       const { x, z } = i.group.position;
-      const wide = BULK[i.type];
+      const wide = (BULK[i.type] ?? 0) * i.size;
       if (wide) return [{ x0: x - wide, x1: x + wide, z0: z - wide, z1: z + wide }];
       const post = POST_X[i.type];
       if (!post) return [];
@@ -421,10 +448,10 @@ export class Game {
     if (dir.y < -0.06 && !this.remote) {
       const far = Math.min((eye.y - 0.05) / -dir.y, 60);
       const flat = Math.hypot(dir.x, dir.z) * far;
-      const k = far * Math.min(1, (PLACE_REACH + SPECS[this.selected].room) / Math.max(flat, 0.001));
+      const k = far * Math.min(1, (PLACE_REACH + SPECS[this.selected].room * this.size) / Math.max(flat, 0.001));
       const p = eye.clone().addScaledVector(dir, k);
       p.y = this.show.place.height(p.x, p.z);
-      const room = SPECS[this.selected].room;
+      const room = SPECS[this.selected].room * this.size;
       const m = Math.max(0.2, room);
       const spots = this.footprint(this.selected, p, this.player.yaw);
       const free = !this.show.place.solids.some((b) => spots.some((s) => s.x > b.x0 - m && s.x < b.x1 + m && s.z > b.z0 - m && s.z < b.z1 + m));
@@ -437,6 +464,7 @@ export class Game {
       if (!g.visible) continue;
       g.position.copy(this.spot!.p);
       g.rotation.y = this.player.yaw;
+      g.scale.setScalar(this.size);
       const m = this.spot!.ok ? this.ghostOk : this.ghostBad;
       g.traverse((o) => { if (o instanceof THREE.Mesh) o.material = m; });
     }
@@ -514,7 +542,7 @@ export class Game {
     }
     if (t) {
       return this.hud.hint(
-        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
+        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake || t.caliber ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
         this.held / HOLD,
       );
     }
@@ -526,7 +554,8 @@ export class Game {
     if (this.spot?.taken) return this.hud.hint('Acércate para encenderlo');
     const toss = THROWABLE.includes(this.selected) ? `Mantén ${key('F')} para encender y aventar` : '';
     const put = this.spot ? `${key('Clic')} coloca: ${this.chosen}` : '';
-    this.hud.hint([put, toss].filter(Boolean).join(' · '));
+    const size = this.selected === 'bomba' ? `${key('C')} cambia el tamaño` : '';
+    this.hud.hint([put, size, toss].filter(Boolean).join(' · '));
   }
 
   // --- Espectáculo de fondo para la portada ---

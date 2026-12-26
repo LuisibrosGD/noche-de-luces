@@ -156,7 +156,7 @@ function globe(k: Kit, x: number, z: number) {
 }
 
 /** Puesto con toldo de rayas, vaporera y vasos. */
-function stall(k: Kit, x: number, z: number, ry: number) {
+export function stall(k: Kit, x: number, z: number, ry: number) {
   const { b, fairy } = k;
   b.within(T(x, 0, z, ry), () => {
     b.box('plain', '#a8432c', 2.6, 0.95, 0.9, 0, 0.475, 0);

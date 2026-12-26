@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { Body } from '../core/body';
 import type { Vec } from '../core/ballistics';
 import type { LoopHandle } from '../engine/audio';
-import { castillo } from './castle';
+import { castillo, castillon } from './castle';
 import { bang, candela, cohete, torta, tuya, volcan } from './effects';
 import { buscapies, cascada, trompo } from './ground';
 import { type Cake } from '../core/cake';
-import { buildModel, dressCake, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
+import { type Caliber, CLASSIC, shellOf } from '../core/shells';
+import { buildModel, dressCake, dressMortar, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
 import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
@@ -26,7 +27,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   bengala: (it) => it.spend(),
   volcan, cohete, candela, torta, buscapies, trompo, cascada, castillo, bote, cantoya, pinata, torito, barril, bomba,
   paracaidas, silbador, tapete, humo, drones,
-  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos,
+  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos, castillon,
   tuya1: tuya, tuya2: tuya, tuya3: tuya, tuya4: tuya, tuya5: tuya, tuya6: tuya,
 };
 
@@ -77,6 +78,8 @@ export class Item {
   stopEffect: (() => void) | null = null;
   /** Ya se disparó y quedó listo otra vez, como el mortero de la bomba. */
   reused = false;
+  /** Hasta cuándo sigue luciendo en el cielo lo que lanzó, aunque ya esté listo otra vez. */
+  shining = 0;
   /** En qué segundo del show programado luce; null si nadie lo programó. */
   cue: number | null = null;
   /** Movimiento mientras espera a que lo enciendan. */
@@ -86,12 +89,20 @@ export class Item {
   private since = 0;
   private hiss: LoopHandle | null = null;
   private spin = 0;
+  /** Pulgadas, si es una bomba. */
+  readonly caliber: Caliber | null;
+  /** Qué tan grande es respecto a su modelo. */
+  readonly size: number;
 
-  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, /** Receta, si es una torta del jugador. */ readonly cake: Cake | null = null) {
+  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, /** Receta, si es una torta del jugador. */ readonly cake: Cake | null = null, caliber: Caliber = CLASSIC) {
     const spec = SPECS[type];
     this.group.position.set(position.x, position.y, position.z);
     this.group.rotation.y = yaw;
+    this.caliber = type === 'bomba' ? caliber : null;
+    this.size = this.caliber ? shellOf(this.caliber).tube : 1;
+    this.group.scale.setScalar(this.size);
     this.group.add(buildModel(type));
+    if (this.caliber) dressMortar(this.group, this.caliber);
     if (isRocket(type)) this.group.add(rocketBody(type));
     if (type === 'humo') paintCan(this.group, id);
     if (cake) dressCake(this.group, cake);
@@ -107,7 +118,9 @@ export class Item {
   }
 
   get spec() { return SPECS[this.type]; }
-  get name() { return this.cake?.name ?? this.spec.name; }
+  get name() { return this.caliber ? `Bomba de ${this.caliber} pulgadas` : this.cake?.name ?? this.spec.name; }
+  /** Radio que ocupa en el suelo. */
+  get room() { return this.spec.room * this.size; }
 
   world(x: number, y: number, z: number) {
     return this.group.localToWorld(new THREE.Vector3(x, y, z));
@@ -154,8 +167,8 @@ export class Item {
     if (this.state === 'fuse') {
       if (this.body) {
         this.tumble(this.body, dt);
-        const p = this.body.p;
-        if (p.y < 0.08 && this.show.world.water?.(p.x, p.z)) return this.drown(p);
+        const p = this.body.p, { world } = this.show;
+        if (p.y < world.waterline + 0.08 && world.water?.(p.x, p.z)) return this.drown(p);
       }
       const left = 1 - t / this.spec.fuse;
       if (left <= 0) this.start();
@@ -171,7 +184,7 @@ export class Item {
       if (t > LINGER) {
         const k = 1 - (t - LINGER);
         if (k <= 0) return false;
-        this.group.scale.setScalar(k);
+        this.group.scale.setScalar(k * this.size);
         for (const o of this.extras) o.scale.setScalar(k);
       }
     }
@@ -184,7 +197,7 @@ export class Item {
     this.show.puffs(p, 5, { spread: 0.1, speed: 0.4, size: 0.12, grow: 0.3, alpha: 0.22, life: 2 });
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * 7, s = rnd(0.3, 1.4);
-      this.show.sparks.emit({ p: { x: p.x, y: 0.05, z: p.z }, v: { x: Math.cos(a) * s, y: rnd(1, 2.8), z: Math.sin(a) * s }, birth: this.show.now, life: rnd(0.3, 0.6), color: [0.1, 0.13, 0.16], size: 0.02, solid: false });
+      this.show.sparks.emit({ p: { x: p.x, y: p.y, z: p.z }, v: { x: Math.cos(a) * s, y: rnd(1, 2.8), z: Math.sin(a) * s }, birth: this.show.now, life: rnd(0.3, 0.6), color: [0.1, 0.13, 0.16], size: 0.02, solid: false });
     }
     return false;
   }

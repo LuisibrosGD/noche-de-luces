@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mirror } from '../engine/mirror';
-import type { Box } from './place';
+import type { Box, Place } from './place';
 
 const NOISE = /* glsl */ `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -78,15 +78,15 @@ export function createPuddles(mirror: Mirror, shared: WaterUniforms) {
 }
 
 /** El mar: olas pequeñas, espuma en la orilla y el cielo reflejado. */
-export function createSea(mirror: Mirror, shared: WaterUniforms, y: number, shore: number) {
-  const uniforms = { ...shared, uMap: { value: mirror.target.texture }, uMirror: { value: mirror.matrix }, uShore: { value: shore } };
+export function createSea(mirror: Mirror, shared: WaterUniforms) {
+  const uniforms = { ...shared, uMap: { value: mirror.target.texture }, uMirror: { value: mirror.matrix }, uShore: { value: 0 }, uCalm: { value: 0 } };
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(700, 340).rotateX(-Math.PI / 2).translate(0, 0, shore + 3 - 170),
+    new THREE.PlaneGeometry(700, 340).rotateX(-Math.PI / 2).translate(0, 0, 3 - 170),
     new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false, vertexShader: VERTEX,
       fragmentShader: /* glsl */ `
         uniform sampler2D uMap;
-        uniform float uTime, uRain, uShore;
+        uniform float uTime, uRain, uShore, uCalm;
         uniform vec3 uGlow;
         varying vec3 vW;
         varying vec4 vM;
@@ -104,7 +104,8 @@ export function createSea(mirror: Mirror, shared: WaterUniforms, y: number, shor
           float h = height(p);
           vec2 slope = vec2(height(p + vec2(e, 0.0)) - h, height(p + vec2(0.0, e)) - h) / e;
           float calm = 1.0 / (1.0 + far * 0.045);
-          slope = slope * calm + drops(p, uTime) * uRain * 0.35 * smoothstep(14.0, 4.0, far);
+          // En una bahía el agua apenas se riza y el reflejo se lee entero.
+          slope = slope * calm * (1.0 - 0.6 * uCalm) + drops(p, uTime) * uRain * 0.35 * smoothstep(14.0, 4.0, far);
           float f = 0.03 + 0.97 * pow(1.0 - max(eye.y, 0.0), 4.0);
           vec2 uv = vM.xy / vM.w + slope * vec2(0.035, 0.075);
           vec3 c = vec3(0.0);
@@ -125,8 +126,15 @@ export function createSea(mirror: Mirror, shared: WaterUniforms, y: number, shor
         }`,
     }),
   );
-  mesh.position.y = y;
   mesh.renderOrder = 1;
   mesh.frustumCulled = false;
-  return mesh;
+  return {
+    mesh,
+    /** Lo lleva a la orilla de un lugar. */
+    fill({ y, shore, calm }: NonNullable<Place['sea']>) {
+      mesh.position.set(0, y, shore);
+      uniforms.uShore.value = shore;
+      uniforms.uCalm.value = calm;
+    },
+  };
 }

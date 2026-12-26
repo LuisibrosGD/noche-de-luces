@@ -2,7 +2,9 @@ import { createAzotea } from './azotea';
 import type { Place, PlaceId } from './place';
 import { createPlaya } from './playa';
 import { createPlaza } from './plaza';
+import { createBahia } from './bahia';
 import { createEstadio } from './estadio';
+import { createPueblo } from './pueblo';
 import { createRancho } from './rancho';
 import { createStreet } from './street';
 
@@ -14,4 +16,6 @@ export const PLACES: Record<PlaceId, { name: string; create: () => Place }> = {
   azotea: { name: 'Azotea', create: createAzotea },
   rancho: { name: 'Rancho', create: createRancho },
   estadio: { name: 'Estadio', create: createEstadio },
+  pueblo: { name: 'Pueblo andino', create: createPueblo },
+  bahia: { name: 'Bahía', create: createBahia },
 };

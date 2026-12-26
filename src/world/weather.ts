@@ -27,7 +27,7 @@ export class Weather {
   private mirror = new Mirror();
   private water = { uTime: { value: 0 }, uRain: { value: 0 }, uGlow: { value: new THREE.Color() } };
   private puddles = createPuddles(this.mirror, this.water);
-  private sea: THREE.Mesh | null = null;
+  private sea: ReturnType<typeof createSea> | null = null;
   private rain: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private flakes: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private prints = new Footprints();
@@ -126,10 +126,11 @@ export class Weather {
     this.place = place;
     this.prints.clear();
     if (place.puddles) this.puddles.cover(place.puddles);
-    if (this.sea) this.sea.visible = false;
+    if (this.sea) this.sea.mesh.visible = false;
     if (place.sea !== null) {
-      if (!this.sea) this.group.add((this.sea = createSea(this.mirror, this.water, place.sea, -9.4)));
-      this.sea.visible = true;
+      if (!this.sea) this.group.add((this.sea = createSea(this.mirror, this.water)).mesh);
+      this.sea.fill(place.sea);
+      this.sea.mesh.visible = true;
     }
     this.sound();
   }
@@ -188,8 +189,8 @@ export class Weather {
 
   /** Dibuja el reflejo si hay agua que lo necesite. */
   reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    const sea = !!this.sea?.visible;
+    const sea = !!this.sea?.mesh.visible;
     if (!sea && !this.puddles.mesh.visible) return;
-    this.mirror.render(renderer, scene, camera, sea ? this.sea!.position.y : 0, [this.group]);
+    this.mirror.render(renderer, scene, camera, sea ? this.sea!.mesh.position.y : 0, [this.group]);
   }
 }

@@ -3,7 +3,7 @@
 **Para qué:** vivir la experiencia de encender pirotecnia sin gastar en la real.
 
 **Qué es:** un juego 3D en primera persona, en temporada navideña.
-Hay seis lugares: calle, plaza, playa, azotea, rancho y estadio; tres horas: atardecer, noche y madrugada con neblina;
+Hay ocho lugares: calle, plaza, playa, azotea, rancho, estadio, pueblo andino y bahía; tres horas: atardecer, noche y madrugada con neblina;
 y cuatro climas: despejado, viento, llovizna y nieve.
 Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos para alejarse.
 
@@ -14,10 +14,14 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - Mano: petardo, luz de bengala, paloma y buscapiés.
 - Especiales: castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones
   (estrella, corazón, árbol, globo y el año que viene). La bomba y los drones se vuelven a cargar solos.
+  La bomba es de 3, 4, 5, 6, 7, 8, 10 o 12 pulgadas (tecla C): a más pulgadas, más alto sube, más ancho abre y más truena. Las luces con que cierra caen titilando, como las de la llorona, y se apagan a media altura entre el cielo y los techos: más abajo taparían lo demás. 3 de cada 4 llevan crackers.
 - Perú: la llorona (torta de 25 tiros que suben llorando con cola blanca), docena de avellanas, abejitas (giran, despegan y se dispersan),
-  rata blanca, mamá rata (levanta polvo y hace brincar a los vecinos), chapana (suelta su hoja de plátano) y salva de 21 camaretazos.
+  rata blanca, mamá rata (levanta polvo y hace brincar a los vecinos), chapana (suelta su hoja de plátano), salva de 21 camaretazos
+  y castillo andino (cinco cuerpos que prenden de abajo hacia arriba durante un minuto y cierran con la corona).
 - Tuyas: seis tortas que arma el jugador. Cada una tiene inicio, medio y final, y en cada parte se eligen tiros (hasta 20), efecto, colores,
-  dirección, ritmo y tamaño. Vienen con seis de ejemplo que se pueden cambiar.
+  dirección, ritmo, tamaño y crackers. Vienen con seis de ejemplo que se pueden cambiar.
+
+**Crackers:** en las tortas, algunos estallidos terminan en granitos que revientan con destellos y chisporroteo. Durante la torta salen en unos cuantos tiros y nunca en dos seguidos, porque cansarían; en el final, siempre en todos. En las propias se elige no, en algunos o en el último para el inicio y el medio; el final no se elige.
 
 **Reglas**
 - Todo es gratis e ilimitado: sin monedas, niveles ni derrota.
@@ -36,6 +40,11 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - El viento se lleva humo, chispas, cohetes y globos. La llovizna deja charcos que reflejan.
 - La nieve cuaja en unos veinte segundos en todo lo que mira hacia arriba; quien camina deja huellas y la nevada las borra.
 - En el rancho hay vacas, caballos y gallinas que corren cuando algo truena, sin salirse de su corral ni lastimarse.
+- En el pueblo andino una banda toca cinco villancicos con ritmo de banda serrana (Campana sobre campana, Los peces en el río, Cascabeles,
+  Noche de paz y Arre borriquito). Entre uno y otro descansa y la gente aplaude; cada visita empieza por uno distinto; si el show lleva canción, se calla.
+  Al llegar ya hay dos castillos armados frente a la iglesia.
+- En la bahía se enciende desde el muelle, una balsa y una lancha amarrada; los vecinos también lanzan desde las suyas.
+  El mar lo refleja todo y lo que cae al agua se apaga.
 - En el estadio la tribuna hace la ola, brinca y ruge con lo que abre en el cielo.
 - Con V se repite el show desde que se encendió la primera mecha (hasta cuatro minutos), con el juego detenido.
 - Show con música: el jugador elige una canción suya y dice en qué segundo luce cada artículo. «Acomodar solo» los reparte sobre los golpes

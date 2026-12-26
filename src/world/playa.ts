@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { range } from '../core/random';
 import { C, mul, rnd } from '../items/palette';
+import { skiff } from './boats';
 import { FAIRY } from './fairyLights';
 import { Kit, lamp, T, V } from './kit';
 import type { Place } from './place';
 import { sand } from './textures';
 import { createTown } from './town';
 
-export const SEA_Y = -0.16;
+const SEA_Y = -0.16;
 /** Donde la arena empieza a bajar y donde la cubre el agua. */
 const SLOPE = -7;
 const SHORE = -9.4;
@@ -49,32 +50,9 @@ function palm(k: Kit, x: number, z: number) {
   k.obstacles.sphere({ x: top.x, y: top.y, z: top.z, r: 0.9 });
 }
 
-/** Lancha de pescadores varada, con la proa hacia -z. */
-function boat(k: Kit, x: number, z: number, ry: number, color: string, name: string) {
-  const { b } = k;
-  b.within(T(x, 0.02, z, ry), () => {
-    const L = 4.6, N = 12;
-    const pos: number[] = [];
-    const rib = (t: number) => {
-      const w = 0.85 * Math.min(1, (1 - t) * 2.4 + 0.02) ** 0.6, lift = 0.35 * Math.max(0, t - 0.5) ** 1.5;
-      const zz = L / 2 - t * L;
-      return [V(-w, 0.75 + lift, zz), V(-w * 0.72, 0.18 + lift * 0.8, zz), V(0, 0.02 + lift, zz), V(w * 0.72, 0.18 + lift * 0.8, zz), V(w, 0.75 + lift, zz)];
-    };
-    const quad = (p: THREE.Vector3[], q: THREE.Vector3[], i: number) => {
-      for (const v of [p[i], p[i + 1], q[i], q[i], p[i + 1], q[i + 1]]) pos.push(v.x, v.y, v.z);
-    };
-    for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) quad(rib(i / N), rib((i + 1) / N), j);
-    const s = rib(0);
-    for (const v of [s[0], s[2], s[1], s[0], s[4], s[2], s[4], s[3], s[2]]) pos.push(v.x, v.y, v.z);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    b.add('plain', g, color);
-    for (let i = 0; i < N; i++) for (const j of [0, 4]) b.rod('plain', name, rib(i / N)[j], rib((i + 1) / N)[j], 0.045);
-    for (const zz of [1.4, 0.2, -0.9]) b.box('plain', '#b08a58', 1.35, 0.05, 0.3, 0, 0.55, zz);
-    b.box('metal', '#2b2f33', 0.26, 0.5, 0.3, 0, 0.95, 2.35);
-    b.rod('metal', '#2b2f33', V(0, 0.8, 2.4), V(0, 0.1, 2.5), 0.04);
-  });
+/** Lancha varada en la arena. */
+function boat(k: Kit, x: number, z: number, ry: number, color: string, trim: string) {
+  k.b.within(T(x, 0.02, z, ry), () => skiff(k.b, color, trim));
   k.solid(x - 1.2, x + 1.2, z - 2, z + 2, 0.75);
 }
 
@@ -212,7 +190,7 @@ export function createPlaya(): Place {
     spots: [[0.4, -4.6], [4.6, -3.4], [-3.8, -4.8], [-9.2, -2.6], [8, -4.4], [1.8, 1]],
     floor: SEA_Y + 0.02,
     puddles: null,
-    sea: SEA_Y,
+    sea: { y: SEA_Y, shore: SHORE, calm: 0 },
     beds: [['sea', 0.25]],
     echo: 0.3,
     bell: { x: 30, y: 14, z: 60 },

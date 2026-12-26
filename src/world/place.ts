@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Vec } from '../core/ballistics';
+import type { ItemType } from '../core/catalog';
 import type { Obstacles } from '../core/obstacles';
 import type { SoundName } from '../engine/audio';
 import type { Show } from '../items/show';
@@ -7,7 +8,7 @@ import type { AnimalKind } from './animals';
 import type { Town } from './town';
 
 export interface Box { x0: number; x1: number; z0: number; z1: number }
-export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea' | 'rancho' | 'estadio';
+export type PlaceId = 'calle' | 'plaza' | 'playa' | 'azotea' | 'rancho' | 'estadio' | 'pueblo' | 'bahia';
 /** Luces fijas que tiene cada lugar. Si cambiara el número, Three.js recompilaría todos los materiales. */
 export const PLACE_LIGHTS = 5;
 
@@ -38,12 +39,16 @@ export interface Place {
   herd?: { kind: AnimalKind; x: number; z: number; pen: Box }[];
   /** Lugares despejados donde los vecinos ponen su pirotecnia. */
   spots: [number, number][];
+  /** Artículos que ya están armados al llegar, para quien los quiera encender. */
+  standing?: { type: ItemType; x: number; z: number; yaw: number }[];
   /** Altura mínima a la que se dibujan las chispas. */
   floor: number;
   /** Zona donde se forman charcos, a ras de y = 0. */
   puddles: Box | null;
-  /** Altura del mar; null si no hay. */
-  sea: number | null;
+  /** El mar, si hay: su altura, hasta qué z llega (de ahí se aleja hacia -z) y qué tan quieto está, de 0 a 1. */
+  sea: { y: number; shore: number; calm: number } | null;
+  /** Trae sus propios cerros con luces, así que el cielo no pinta las suyas. */
+  hills?: true;
   /** Sonido de fondo y su volumen. */
   beds: [SoundName, number][];
   /** Cuánto rebota el sonido: 1 es una calle entre casas. */
@@ -53,4 +58,6 @@ export interface Place {
   update(time: number, scale: number): void;
   /** Lo que arde o se mueve por su cuenta. */
   tick?(show: Show, dt: number): void;
+  /** El jugador se fue a otro lugar: hay que callar lo que siga sonando. */
+  leave?(): void;
 }

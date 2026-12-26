@@ -67,7 +67,7 @@ export function llorona(it: Item) {
   let i = 0;
   it.effect = (t, dt) => {
     for (; i < shots.length && t >= shots[i].at; i++) {
-      const { tilt, finale } = shots[i], color = VIVID[(i * 3 + it.id) % VIVID.length];
+      const { tilt, finale, crackers } = shots[i], color = VIVID[(i * 3 + it.id) % VIVID.length];
       const from = it.world(((i % 5) - 2) * 0.074, 0.28, (Math.floor(i / 5) - 2) * 0.074);
       const dir = new THREE.Vector3(Math.sin(tilt), Math.cos(tilt), rnd(-0.05, 0.05)).normalize().applyQuaternion(it.group.quaternion);
       const phase = rnd(0, 7), wind = { ...WIND }, life = rnd(2.35, 2.6);
@@ -99,7 +99,7 @@ export function llorona(it: Item) {
           show.flare(p, mul(C.plata, 3), 0.65, 0.035);
           show.lights.glow(p, C.plata, 60);
         },
-        end: (p) => show.burst(p, finale ? 'llanto' : any(['peonia', 'crisantemo', 'crepitante', 'anillo'] as BurstKind[]), finale ? 0.62 : 0.4, color),
+        end: (p) => show.burst(p, finale ? 'llanto' : any(['peonia', 'crisantemo', 'anillo'] as BurstKind[]), finale ? 0.62 : 0.4, color, undefined, { crackers }),
       });
     }
     flock.update(dt);
@@ -274,7 +274,7 @@ export function chapana(it: Item) {
         b.v.z += (wind.z * 0.7 + Math.cos(t * 2.7 + b.sway) * 0.9 - b.v.z) * k;
         b.v.y += (-1.5 - b.v.y) * k;
         const next = b.p.clone().addScaledVector(b.v, dt);
-        const floor = show.world.water?.(next.x, next.z) ? 0.04 : show.place.height(next.x, next.z) + 0.012;
+        const floor = show.world.water?.(next.x, next.z) ? show.world.waterline + 0.04 : show.place.height(next.x, next.z) + 0.012;
         if (show.world.hit(b.p, next)) b.v.set(0, Math.min(0, b.v.y), 0);
         else b.p.copy(next);
         const calm = Math.max(0.25, 1 - t / 3);

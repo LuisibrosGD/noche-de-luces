@@ -17,6 +17,8 @@ export function createSky() {
     uSnow: { value: 0 },
     /** 1 en la playa: hacia el mar no hay luces bajo el horizonte. */
     uShore: { value: 0 },
+    /** 1 si el lugar trae sus propios cerros: desde el dron, las luces pintadas se verían flotar detrás. */
+    uHills: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -32,7 +34,7 @@ export function createSky() {
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       uniform vec3 uGlow, uGlowDir, uHaze;
-      uniform float uTime, uCloud, uShore, uDusk, uMist, uSnow;
+      uniform float uTime, uCloud, uShore, uHills, uDusk, uMist, uSnow;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float ridge(float a) {
         return 0.105 + 0.035 * sin(a * 3.0 + 1.0) + 0.022 * sin(a * 7.0) + 0.009 * sin(a * 17.0 + 2.0) + 0.004 * sin(a * 41.0);
@@ -42,6 +44,10 @@ export function createSky() {
         float h = max(d.y, 0.0);
         vec3 c = mix(vec3(0.036, 0.027, 0.052), vec3(0.0035, 0.0055, 0.018), pow(h, 0.45));
         c += vec3(0.05, 0.022, 0.008) * exp(-h * 9.0);
+        // De noche cerrada el cielo casi se va a negro, para que la pirotecnia resalte.
+        // Junto al horizonte queda algo de resplandor: sin él no se distinguen los cerros ni los edificios.
+        float night = (1.0 - uDusk) * (1.0 - uMist);
+        c *= mix(vec3(1.0), mix(vec3(0.3, 0.32, 0.38), vec3(0.62), exp(-h * 8.0)), night);
         if (uDusk > 0.0) {
           // El sol se acaba de meter al fondo: naranja de ese lado, morado del otro y azul arriba.
           float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(vec2(-0.55, -0.83)));
@@ -71,7 +77,7 @@ export function createSky() {
         if (uCloud > 0.01) {
           vec2 q = d.xz / (h + 0.22) * 1.6 + uTime * 0.02;
           float n = 0.5 + 0.22 * sin(q.x * 1.7 + sin(q.y * 1.3)) + 0.16 * sin(q.y * 3.1 + sin(q.x * 2.3) * 1.4) + 0.08 * sin(q.x * 6.1 + q.y * 4.7);
-          c = mix(c, vec3(0.03, 0.026, 0.036) * (0.6 + n) + uGlow * n * 0.22, uCloud * 0.85);
+          c = mix(c, vec3(0.03, 0.026, 0.036) * (1.0 - 0.55 * night) * (0.6 + n) + uGlow * n * 0.22, uCloud * 0.85);
         }
 
         vec3 md = normalize(vec3(0.55, 0.62, 0.42));
@@ -90,11 +96,12 @@ export function createSky() {
           c = mix(vec3(0.007, 0.007, 0.014), vec3(0.035, 0.018, 0.034), uDusk) + uGlow * 0.14;
           c += vec3(0.05, 0.056, 0.075) * uSnow * smoothstep(r * 0.3, r, d.y) * (0.88 + 0.12 * sin(az * 23.0 + sin(az * 61.0) * 1.5));
           // Mar adentro, hasta tocar los cerros del otro lado de la bahía.
-          c += vec3(0.011, 0.010, 0.020) * uShore * step(d.z, 0.0) * step(d.y, 0.0);
+          c += vec3(0.011, 0.010, 0.020) * uShore * (1.0 - uHills) * step(d.z, 0.0) * step(d.y, 0.0);
           vec2 g = vec2(az * 210.0, d.y * 260.0);
           vec2 gi = floor(g);
           float k = hash(gi + 11.0);
-          float zone = smoothstep(r, r * 0.35, d.y) * (1.0 - uShore * step(d.z, 0.0) * step(d.y, 0.0));
+          float zone = smoothstep(r, r * 0.35, d.y) * (1.0 - uShore * step(d.z, 0.0) * step(d.y, 0.0))
+            * (1.0 - uHills * max(1.0 - uShore, step(d.z, 0.0)));
           if (k > 1.0 - 0.2 * zone) {
             float b = smoothstep(0.42, 0.05, length(fract(g) - 0.5));
             c += mix(vec3(1.0, 0.6, 0.25), vec3(0.8, 0.9, 1.0), step(0.75, hash(gi))) * b * 0.55;

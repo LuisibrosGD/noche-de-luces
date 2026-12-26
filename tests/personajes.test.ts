@@ -87,8 +87,9 @@ describe('Barril y mortero', () => {
     const n = new FuseNetwork(1);
     n.link(1, 2, 1);
     n.ignite(1, 0);
+    expect(n.update(1.1)).toEqual([2]);
     n.rearm(1);
-    expect(n.links).toHaveLength(0);
+    n.rearm(2);
     expect(n.link(1, 2, 1)).not.toBeNull();
     n.ignite(1, 5);
     expect(n.update(6.1)).toEqual([2]);

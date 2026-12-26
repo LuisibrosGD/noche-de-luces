@@ -74,6 +74,8 @@ export interface Look {
   bigote?: boolean;
   lentes?: boolean;
   mandil?: boolean;
+  /** En falso, nunca lleva; si no se dice, es al azar. */
+  bufanda?: false;
   baston?: boolean;
   /** Celular en la mano derecha. */
   celular?: boolean;
@@ -157,7 +159,7 @@ export function createPerson(r: Rng, kid: boolean, i: number, look: Look = {}): 
     part(head, G.pompom, accent, 0, 0.33, -0.04);
   }
   dress(look, body, head, arms[1].elbow, hair);
-  if (r() < 0.6 && !look.mandil) {
+  if (r() < 0.6 && !look.mandil && look.bufanda !== false) {
     part(body, G.scarf, accent, 0, 1.385);
     part(body, G.scarfEnd, accent, 0.06, 1.25, 0.145).rotation.x = -0.12;
   }

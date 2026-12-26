@@ -26,6 +26,7 @@ export const LOOK: Record<ItemType, [string, string]> = {
   paloma: ['Paloma', icon('<path d="M16 11 5 28h22zM16 11v17M10.500 19.500h11"/><path d="M16 11c0-4 2-5 5-5"/><path d="M24 2.500v2.500M27 6h-2.500"/>')],
   cascada: ['Cascada', icon('<path d="M4 29V6M28 29V6M4 8h24"/><path d="M9 12v5M13 12v9M17 12v6M21 12v9M24.500 12v4M9 21v3M17 22v3"/>')],
   castillo: ['Castillo', icon('<path d="m11 29 3-20h4l3 20M12.500 20h7M13.300 14h5.400M16 9V5"/><circle cx="6.500" cy="17" r="3.500"/><circle cx="25.500" cy="17" r="3.500"/><path d="M12 5h8"/>')],
+  castillon: ['Castillo andino', icon('<path d="m12 30 2-24h4l2 24M12.500 23h7M13 16h6M13.500 10h5M13 4h6M16 4V1.500"/><circle cx="7" cy="23" r="3"/><circle cx="25" cy="23" r="3"/><path d="M6 14.500h20M7 14.500v4M25 14.500v4"/><circle cx="9" cy="8" r="2.200"/><circle cx="23" cy="8" r="2.200"/>')],
   bote: ['Bote', icon('<path d="M10 14h11v14H10zM10 18h11"/><ellipse cx="15.500" cy="14" rx="5.500" ry="1.800"/><path d="M11 9 9 5M15.500 8.500V3M20 9l2-4"/>')],
   cantoya: ['Globo', icon('<path d="M11 24c-3-5-5-8-5-12a10 9 0 0 1 20 0c0 4-2 7-5 12z"/><path d="M11 24h10M16 29c-2-1.500-1-3 0-4.500 1 1.500 2 3 0 4.500zM12 23c-1.500-7-1-14 4-20 5 6 5.500 13 4 20"/>')],
   pinata: ['Piñata', icon('<circle cx="16" cy="17" r="5"/><path d="M16 12V5M13 13 6 9l4.500 6.500M19 13l7-4-4.500 6.500M11.500 19 5 24l8-2.500M20.500 19l6.500 5-8-2.500M14 21.500 16 29l2-7.500"/>')],
@@ -86,6 +87,9 @@ export class Ui implements Hud, Billboard {
   nameCakes(cakes: Cake[]) {
     TUYAS.forEach((t, i) => { document.querySelector(`.slot[data-t="${t}"] span`)!.textContent = cakes[i].name; });
   }
+
+  /** Pone en la barra las pulgadas de la próxima bomba. */
+  nameBomb(caliber: number) { document.querySelector('.slot[data-t="bomba"] span')!.textContent = `Bomba ${caliber}"`; }
 
   clock(text: string) {
     const c = el('clock');

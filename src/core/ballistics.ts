@@ -17,6 +17,12 @@ export function positionAt(p: Vec, v: Vec, t: number, air: Air): Vec {
   };
 }
 
+/** Gravedad con la que algo lanzado en `p` pasa por la altura `y` justo a los `t` segundos. */
+export function gravityToReach(p: Vec, v: Vec, y: number, t: number, drag: number): number {
+  const k = Math.max(drag, 0.01), f = (1 - Math.exp(-k * t)) / k;
+  return ((p.y + v.y * f - y) * k) / (t - f);
+}
+
 export function velocityAt(v: Vec, t: number, air: Air): Vec {
   const k = Math.max(air.drag, 0.01);
   const w = air.wind ?? { x: 0, y: 0, z: 0 };

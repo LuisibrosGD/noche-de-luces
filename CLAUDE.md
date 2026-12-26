@@ -47,6 +47,8 @@ Antes de dar algo por terminado: `npm test`, `npm run build` y verlo en el naveg
 - **Los nombres internos de tortas, artículos y lugares viajan en los enlaces y en lo guardado**: cambiarlos rompe los shows ya compartidos. Si cambia el formato de `pack`, sube su número de versión y sigue leyendo el anterior.
 - **El MP4 que graba el navegador no se entrega tal cual**: viene en trozos y su cabecera solo dice lo que dura el primero, así que celulares y TikTok muestran 3 segundos. Pasa por `wholeMp4`.
 - **Todo lo que llega por enlace pasa por `unpack` o `readCake`** y se muestra con `textContent`.
+- **El agua no siempre está en `y = 0`**: en la bahía está en `obstacles.waterline`, y el piso cambia de altura. Para saber dónde cae algo se usa `place.height(x, z)`.
+- **En los shaders, `pow` nunca recibe un número negativo**: da puntos negros que el resplandor riega por toda la pantalla. Va con `max(..., 0.0)`.
 - **La niebla nunca se quita**, solo baja a densidad cero; los materiales aditivos llevan `fog: false`.
 - **Solo grabaciones CC0**, anotadas en `docs/sonidos.md`; una prueba lo revisa. Los MP3 de `src/sounds` los hace `tools/sonidos.py`, no se editan a mano.
 - El sonido de fondo del lugar se pide en `beds`; el del clima, en `weather.ts`. No se mezclan.

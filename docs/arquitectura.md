@@ -36,6 +36,7 @@ Así, un artículo nuevo que llame a `show.blast` ya asusta perros, dispara alar
 
 `idle` (colocado) → `fuse` (mecha encendida) → `active` (corre su efecto) → `spent` (queda el resto 30 s y se retira).
 La bomba y los drones son la excepción: con `it.reload()` regresan a `idle` para encenderse otra vez. Los drones son `electric`: no llevan mecha.
+Una mecha encendida ya no depende de lo que la encendió: si ese artículo se recarga (`net.rearm`) o se retira al terminar (`net.retire`), el fuego sigue. Solo se corta cuando el jugador quita algo (`net.remove`).
 
 `Item` lleva la mecha, el vuelo cuando se avienta y la limpieza. El efecto es una función que recibe el `Item`, asigna `it.effect = (t, dt) => …` y al final llama a `it.spend()`. `it.owner` dice si fue el jugador o un vecino; solo lo del jugador cuenta para los retos.
 
@@ -56,6 +57,10 @@ Los rebotes se resuelven al nacer: `Obstacles.path` busca el choque, corta la ch
 Un `Place` (`src/world/place.ts`) describe todo lo que el resto necesita saber: por dónde se camina, contra qué se choca, dónde vive la gente, sonido de fondo y eco. Se arma con `Kit`, que junta miles de piezas en pocas mallas. Se construye la primera vez que se visita y se conserva.
 
 Al cambiar de lugar, `enter` en `main.ts` limpia el juego, cambia el escenario y avisa a `show`, `player`, `weather` y `crowd`.
+
+En la bahía se camina por encima del agua: `outside` (`core/ground.ts`) cierra el paso a todo lo que no sea muelle, balsa o lancha, `obstacles.deck` va vacío para que no haya piso en `y = 0`, y cada cubierta es una caja. `obstacles.waterline` dice a qué altura está el mar, que es donde se apagan las chispas y las mechas.
+
+`fuse` (`world/fuse.ts`) junta las piezas quietas de un músico en una o dos mallas, para que la banda no cueste como ocho vecinos.
 
 `place.town` es el pueblo de alrededor (`town.ts`). Solo se dibuja mientras vuela el dron y sus casas solo detienen al dron, no a las chispas.
 
@@ -92,6 +97,12 @@ Al repetir, `show.now` se detiene. Cada pieza guarda cómo estaba (`stash`), se 
 
 `core/cake.ts` tiene lo que se puede elegir, `cakeSchedule` lo vuelve tiros y `readCake` arregla cualquier receta que llegue mal. Al colocar una torta, el artículo se queda con una copia de su receta (`it.cake`): cambiarla después en el taller no altera las que ya están en el suelo.
 
+Qué tiros llevan crackers antes del final lo decide `sprinkle` (`core/schedule.ts`), que reparte uno por tramo y nunca dos seguidos. En el final van todos: `readCake` pone `todos` en la tercera parte aunque la receta diga otra cosa. Los dibuja `show.crackers`, que también usa el efecto crepitante. Los enlaces de la versión 1 son de antes de los crackers y solo los llevan en el final.
+
+## Bombas por pulgadas
+
+`shellOf` (`core/shells.ts`) da lo que cambia con la medida: altura, tiempo de subida, tamaño del estallido y del mortero. La de 8 es la de referencia y la que toman los enlaces viejos. El artículo guarda sus pulgadas en `it.caliber` y su escala en `it.size`; `it.room` es el espacio que ocupa ya con esa escala. El mortero se recarga antes de que se apague lo que lanzó: `it.shining` dice hasta cuándo luce, para que la repetición no lo corte. Sus luces se piden con `weep`: `sink` (`core/shells.ts`) le da a cada una la gravedad que la deja a media altura entre donde se apagaría una de la llorona y los techos. En el enlace van en el sexto dato, el mismo que en una torta es su receta.
+
 ## Show con música
 
 `Showtime` lleva la cuenta con el reloj de la canción (`audio.songTime`), no con el del juego. Si un cuadro tarda más de 50 ms, el bucle da varios pasos y pinta solo el último; sin eso, los estallidos se irían quedando atrás. `Conductor` enciende cada artículo antes de su horario según `LEAD`, lo que tarda en lucir.
@@ -119,6 +130,8 @@ El enlace lo pudo escribir cualquiera, así que `unpack` no confía en nada: tip
 La pirotecnia y las alarmas de los autos usan grabaciones: `takes.ts` las lleva dentro del código en base64 y las descomprime al cargar la página. Cada sonido tiene varias tomas y se elige una al azar; la repetición recuerda cuál sonó. Las alarmas no van al azar: cada auto tiene la suya. `tools/sonidos.py` las recorta y empareja.
 
 Lo demás lo genera `audio.ts` al empezar, a partir de recetas. `play` lo ubica en el espacio y lo retrasa según la distancia; `loop` lo mantiene; `bed` es fondo sin lugar.
+
+La banda del pueblo también sale del código: `core/villancicos.ts` tiene las notas y `engine/band.ts` toca cada villancico una vez en segundo plano y guarda el resultado. Se hace cuando hace falta, y el que sigue se prepara mientras suena el anterior (`audio.ready`). Los músicos se mueven con `turn`, que dice en qué golpe van, así que coinciden con lo que se oye aunque la música empiece tarde. Lo que ya venía sonando cuando empieza una toma se lo cuenta `audio.recap` a la repetición.
 
 ## Lo que se guarda
 

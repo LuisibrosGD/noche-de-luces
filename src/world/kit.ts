@@ -15,6 +15,30 @@ export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 export const WALLS = ['#c8643c', '#3f8f8a', '#d9a13b', '#c97a86', '#d8cdb4', '#6f8f5a', '#5b7fa8', '#b8503f', '#e0b98a'];
 const DOORS = ['#5a2f1c', '#234a3a', '#6b1f1f', '#2b3550', '#6b4a2a'];
 
+/** Techo de teja a dos aguas sobre una casa de `w` por `depth`; `rise` es cuánto sube y `over`, cuánto vuela. */
+export function tileRoof(b: Batch, w: number, h: number, depth: number, rise: number, over: number) {
+  const slope = Math.atan2(rise, depth / 2 + over);
+  const len = Math.hypot(rise, depth / 2 + over);
+  for (const s of [1, -1]) {
+    const m = new THREE.Matrix4().makeRotationX(s * slope)
+      .setPosition(0, h + rise / 2 - 0.02, -depth / 2 + (s * (depth / 2 + over)) / 2);
+    b.add('plain', new THREE.BoxGeometry(w + 0.4, 0.12, len), '#8a3d24', m);
+    // Lomos de teja: dan relieve al techo cuando lo barre la luz de un estallido.
+    for (let x = -w / 2; x <= w / 2; x += 0.34) {
+      const ridge = new THREE.CylinderGeometry(0.09, 0.09, len, 6, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+      ridge.rotateZ(Math.PI / 2);
+      b.add('plain', ridge.translate(x, 0.06, 0), '#a04a2c', m);
+    }
+  }
+}
+
+/** Muro en triángulo que cierra ese techo por los lados. */
+export function gableWall(b: Batch, w: number, h: number, depth: number, rise: number, wall: string) {
+  const tri = new THREE.Shape([new THREE.Vector2(-depth / 2, 0), new THREE.Vector2(depth / 2, 0), new THREE.Vector2(0, rise)]);
+  b.add('wall', new THREE.ExtrudeGeometry(tri, { depth: w, bevelEnabled: false }), wall,
+    new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-w / 2, h, -depth / 2));
+}
+
 /** Casa con el frente hacia +z y el origen al centro de la fachada, a ras de piso. Devuelve su altura. */
 export function house(b: Batch, fairy: FairyLights, r: Rng, w: number, floors: number, wall: string) {
   const fh = 3.05;
@@ -27,24 +51,8 @@ export function house(b: Batch, fairy: FairyLights, r: Rng, w: number, floors: n
 
   const gable = floors === 1 && r() < 0.55;
   if (gable) {
-    const rise = 1.5;
-    const over = 0.45;
-    const slope = Math.atan2(rise, depth / 2 + over);
-    const len = Math.hypot(rise, depth / 2 + over);
-    for (const s of [1, -1]) {
-      const m = new THREE.Matrix4().makeRotationX(s * slope)
-        .setPosition(0, h + rise / 2 - 0.02, -depth / 2 + (s * (depth / 2 + over)) / 2);
-      b.add('plain', new THREE.BoxGeometry(w + 0.4, 0.12, len), '#8a3d24', m);
-      // Lomos de teja: dan relieve al techo cuando lo barre la luz de un estallido.
-      for (let x = -w / 2; x <= w / 2; x += 0.34) {
-        const ridge = new THREE.CylinderGeometry(0.09, 0.09, len, 6, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
-        ridge.rotateZ(Math.PI / 2);
-        b.add('plain', ridge.translate(x, 0.06, 0), '#a04a2c', m);
-      }
-    }
-    const tri = new THREE.Shape([new THREE.Vector2(-depth / 2, 0), new THREE.Vector2(depth / 2, 0), new THREE.Vector2(0, rise)]);
-    b.add('wall', new THREE.ExtrudeGeometry(tri, { depth: w, bevelEnabled: false }), wall,
-      new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-w / 2, h, -depth / 2));
+    tileRoof(b, w, h, depth, 1.5, 0.45);
+    gableWall(b, w, h, depth, 1.5, wall);
   } else {
     b.box('wall', trim, w + 0.24, 0.22, 0.34, 0, h - 0.02, 0.08);
     b.box('wall', wall, w, 0.75, 0.2, 0, h + 0.4, -0.1);
@@ -369,8 +377,7 @@ export class Kit {
   }
 
   /** Papel picado de colores a lo largo de una cuerda. */
-  papel(a: THREE.Vector3, b: THREE.Vector3, sag: number) {
-    const colors = ['#e0267f', '#f3b41f', '#1fa892', '#7d38b8', '#e85a1f', '#e9e4d8'];
+  papel(a: THREE.Vector3, b: THREE.Vector3, sag: number, colors = ['#e0267f', '#f3b41f', '#1fa892', '#7d38b8', '#e85a1f', '#e9e4d8']) {
     const n = Math.round(a.distanceTo(b) / 0.52);
     const at = (t: number) => a.clone().lerp(b, t).setY(a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t));
     for (let i = 0; i < n; i++) {

@@ -6,6 +6,15 @@ export interface Shot {
   /** Inclinación respecto a la vertical, en radianes. */
   tilt: number;
   finale: boolean;
+  /** Al abrir termina en crackers. */
+  crackers?: boolean;
+}
+
+/** Cuáles de `n` tiros llevan crackers antes del final: uno al azar de cada `every` y nunca dos seguidos, porque en todos cansarían. */
+export function sprinkle(r: Rng, n: number, every: number): Set<number> {
+  const out = new Set<number>();
+  for (let from = 0; from === 0 || from + every <= n; from += every) out.add(from + Math.floor(r() * Math.max(1, Math.min(n, every - 1))));
+  return out;
 }
 
 export function candleShots(r: Rng): Shot[] {
@@ -16,6 +25,11 @@ export function candleShots(r: Rng): Shot[] {
     at += range(r, 1.35, 1.9);
   }
   return shots;
+}
+
+/** Crackers en los tiros elegidos y en todos los del final. */
+function crackle(shots: Shot[], some: Set<number>) {
+  shots.forEach((s, i) => { s.crackers = s.finale || some.has(i); });
 }
 
 /** 25 tiros: uno a uno, luego en abanico y al final una ráfaga de cinco. */
@@ -30,6 +44,7 @@ export function cakeShots(r: Rng): Shot[] {
     at += finale ? 0.12 : fan ? (i % 5 === 4 ? 1.3 : 0.38) : range(r, 0.95, 1.25);
     if (i === 19) at += 0.7;
   }
+  crackle(shots, sprinkle(r, 20, 4));
   return shots;
 }
 
@@ -67,6 +82,7 @@ export function lloronaShots(r: Rng): Shot[] {
     at += finale ? 0.09 : pair ? (i % 2 ? 1.5 : 0.22) : range(r, 1.2, 1.5);
     if (i === 19) at += 0.5;
   }
+  crackle(shots, sprinkle(r, 20, 5));
   return shots;
 }
 

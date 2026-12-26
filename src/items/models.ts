@@ -28,7 +28,7 @@ export interface Spec {
 export const POST_X: Partial<Record<ItemType, number>> = { cascada: 2.1, pinata: 1.35 };
 
 /** Artículos grandes que no se atraviesan caminando, y su medio ancho. */
-export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, barril: 0.36, bomba: 0.16, drones: 0.3 };
+export const BULK: Partial<Record<ItemType, number>> = { castillo: 0.42, castillon: 0.62, barril: 0.36, bomba: 0.16, drones: 0.3 };
 
 /** Lo que se puede encender en la mano y aventar. */
 export const THROWABLE: readonly ItemType[] = ['petardo', 'paloma', 'buscapies', 'rata', 'chapana'];
@@ -61,6 +61,7 @@ export const SPECS: Record<ItemType, Spec> = {
   paloma: { name: 'Paloma', fuse: 3.8, fuseFrom: [0, 0.04, 0.08], fuseTo: [0.03, 0.08, 0.17], room: 0.14, scare: 7 },
   cascada: { name: 'Cascada', fuse: 3.4, fuseFrom: [0, 2.95, 0.02], fuseTo: [0, 0.95, 0.06], room: 2.2, scare: 3.4 },
   castillo: { name: 'Castillo de feria', fuse: 5, fuseFrom: [0.3, 0.95, 0.3], fuseTo: [0.5, 0.62, 0.5], room: 1.2, scare: 5.5 },
+  castillon: { name: 'Castillo andino', fuse: 6, fuseFrom: [0.45, 1.3, 0.45], fuseTo: [0.72, 0.66, 0.72], room: 1.7, scare: 6.5 },
   bote: { name: 'Bote volador', fuse: 3, fuseFrom: [0.06, 0.02, 0], fuseTo: [0.17, 0.06, 0.03], room: 0.12, scare: 4 },
   cantoya: { name: 'Globo de Cantoya', fuse: 1.4, fuseFrom: [0, 0.07, 0], fuseTo: [0.22, 0.05, 0.05], room: 0.36, scare: 0.9 },
   pinata: { name: 'Piñata con cohetes', fuse: 3.2, fuseFrom: [0, 1.5, 0], fuseTo: [0.04, 1.12, 0.06], room: 1.5, scare: 4 },
@@ -93,7 +94,7 @@ function starPath(g: CanvasRenderingContext2D, x: number, y: number, r: number, 
   g.closePath();
 }
 
-function label(w: number, h: number, bg: [string, string], text: string, ink: string, extra?: Draw) {
+function label(w: number, h: number, bg: [string, string], text: string, ink: string, extra?: Draw, tall = 0.34) {
   return canvasTexture(w, h, (g) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     gr.addColorStop(0, bg[0]);
@@ -104,7 +105,7 @@ function label(w: number, h: number, bg: [string, string], text: string, ink: st
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
-    const size = Math.min(h * 0.34, (w / 2 / text.length) * 1.02);
+    const size = Math.min(h * tall, (w / 2 / text.length) * 1.02);
     g.font = `900 ${size}px "Arial Black", Impact, sans-serif`;
     for (const x of [w * 0.25, w * 0.75]) {
       g.lineWidth = size * 0.22;
@@ -334,6 +335,14 @@ function mortar(g: THREE.Group, m: ReturnType<typeof materials>) {
   for (const y of [0.3, 0.68]) g.add(mesh(new THREE.TorusGeometry(0.114, 0.007, 6, 28).rotateX(Math.PI / 2), m.stick, 0, y));
 }
 
+const bands = new Map<number, THREE.Material>();
+/** Banda con las pulgadas, para distinguir un mortero de otro. */
+export function dressMortar(g: THREE.Group, caliber: number) {
+  let band = bands.get(caliber);
+  if (!band) bands.set(caliber, (band = mat({ map: label(512, 128, ['#a81e22', '#6d1016'], `${caliber}"`, '#ffe9b0', undefined, 0.72) })));
+  g.getObjectByName('mortero')!.add(mesh(new THREE.CylinderGeometry(0.1135, 0.1135, 0.17, 26, 1, true).rotateY(-Math.PI / 2), band, 0, 0.5));
+}
+
 /** Distancia de cada tubo de los silbadores al centro. */
 export const WHISTLER_X = [0.07, 0.16, 0.25];
 
@@ -428,26 +437,44 @@ export const STAR = { y: 5.5, z: 0.34, points: Array.from({ length: 60 }, (_, i)
 }) };
 export const CROWN_Y = 6.95;
 
-/** Torre de carrizo con ruedas, estrella de luces y corona, como la de las ferias de pueblo. */
-function castle(g: THREE.Group, m: ReturnType<typeof materials>) {
-  const rod = (a: number[], b: number[], r: number, material: THREE.Material, to: THREE.Object3D = g) => {
-    const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p);
-    const o = mesh(new THREE.CylinderGeometry(r, r, d.length(), 7), material);
-    o.position.copy(p).addScaledVector(d, 0.5);
-    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    to.add(o);
-  };
-  const w = (y: number) => 0.42 - (y / 6.8) * 0.26;
-  const corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  for (const [x, z] of corner) rod([x * w(0), 0, z * w(0)], [x * w(6.8), 6.8, z * w(6.8)], 0.026, m.bamboo);
-  for (let i = 0; i <= 8; i++) {
-    const y = 0.3 + i * 0.8;
+/** Cuerpos del castillo andino, de abajo hacia arriba. Mide más de trece metros. */
+export const TALL = {
+  wheels: [
+    { name: 'r0', x: -1.55, y: 2.6, r: 0.85, dir: 1 }, { name: 'r1', x: 1.55, y: 2.6, r: 0.85, dir: -1 },
+    { name: 'r2', x: -1.25, y: 7.4, r: 0.68, dir: -1 }, { name: 'r3', x: 1.25, y: 7.4, r: 0.68, dir: 1 },
+  ],
+  hoop: { y: 5, r: 1.5 },
+  rain: { y: 9.7, w: 2.3 },
+  /** Sol de ocho rayos. */
+  sun: { y: 11.7, z: 0.32, points: Array.from({ length: 72 }, (_, i): [number, number] => {
+    const a = (i / 72) * Math.PI * 2 + Math.PI / 2, d = 0.62 + 0.62 * Math.max(0, 1 - Math.abs(((i % 9) - 4.5) / 2.6));
+    return [Math.cos(a) * d, Math.sin(a) * d];
+  }) },
+  crown: 13.6,
+};
+
+type Mats = ReturnType<typeof materials>;
+
+function rod(to: THREE.Object3D, a: number[], b: number[], r: number, material: THREE.Material) {
+  const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p);
+  const o = mesh(new THREE.CylinderGeometry(r, r, d.length(), 7), material);
+  o.position.copy(p).addScaledVector(d, 0.5);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  to.add(o);
+}
+
+/** Torre de carrizo de cuatro patas, con papel de colores en las orillas. */
+function trunk(g: THREE.Group, m: Mats, top: number, foot: number, tip: number, step: number) {
+  const w = (y: number) => foot - (y / top) * (foot - tip);
+  const corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]], n = Math.floor((top - 0.3) / step);
+  for (const [x, z] of corner) rod(g, [x * w(0), 0, z * w(0)], [x * w(top), top, z * w(top)], 0.026, m.bamboo);
+  for (let i = 0; i <= n; i++) {
+    const y = 0.3 + i * step;
     for (let k = 0; k < 4; k++) {
       const [a, b] = [corner[k], corner[(k + 1) % 4]];
-      rod([a[0] * w(y), y, a[1] * w(y)], [b[0] * w(y), y, b[1] * w(y)], 0.015, m.knot);
-      if (i < 8) rod([a[0] * w(y), y, a[1] * w(y)], [b[0] * w(y + 0.8), y + 0.8, b[1] * w(y + 0.8)], 0.011, m.bamboo);
+      rod(g, [a[0] * w(y), y, a[1] * w(y)], [b[0] * w(y), y, b[1] * w(y)], 0.015, m.knot);
+      if (i < n) rod(g, [a[0] * w(y), y, a[1] * w(y)], [b[0] * w(y + step), y + step, b[1] * w(y + step)], 0.011, m.bamboo);
     }
-    // Papel de colores en las orillas.
     for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
       const f = mesh(new THREE.ConeGeometry(0.06, 0.16, 3), m.flags[(i + k) % 5], (k - 1) * w(y) * 0.62, y - 0.09, s * (w(y) + 0.02));
       f.rotation.x = Math.PI;
@@ -455,35 +482,84 @@ function castle(g: THREE.Group, m: ReturnType<typeof materials>) {
       g.add(f);
     }
   }
-  for (const y of [2.35, 4.05]) rod([-1.12, y, 0.3], [1.12, y, 0.3], 0.02, m.bamboo);
-  for (const { name, x, y, r } of WHEELS) {
-    const wheel = new THREE.Group();
-    wheel.name = name;
-    wheel.position.set(x, y, 0.36);
-    wheel.add(mesh(new THREE.TorusGeometry(r * 0.86, 0.013, 6, 30), m.bamboo), mesh(new THREE.TorusGeometry(r * 0.45, 0.01, 6, 24), m.bamboo));
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      rod([0, 0, 0], [Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, 0], 0.011, m.knot, wheel);
-      const jet = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.17, 10), i % 2 ? m.red : m.runner, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
-      jet.rotation.z = a;
-      wheel.add(jet);
-    }
-    g.add(wheel);
+}
+
+function pinwheel(m: Mats, name: string, r: number) {
+  const wheel = new THREE.Group();
+  wheel.name = name;
+  wheel.add(mesh(new THREE.TorusGeometry(r * 0.86, 0.013, 6, 30), m.bamboo), mesh(new THREE.TorusGeometry(r * 0.45, 0.01, 6, 24), m.bamboo));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    rod(wheel, [0, 0, 0], [Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, 0], 0.011, m.knot);
+    const jet = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.17, 10), i % 2 ? m.red : m.runner, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
+    jet.rotation.z = a;
+    wheel.add(jet);
   }
-  for (let i = 0; i < 10; i++) {
-    const p = STAR.points[i * 6], q = STAR.points[((i + 1) * 6) % 60];
-    rod([p[0], STAR.y + p[1], STAR.z], [q[0], STAR.y + q[1], STAR.z], 0.012, m.bamboo);
-  }
-  const crown = new THREE.Group();
-  crown.name = 'corona';
-  crown.position.y = CROWN_Y;
-  crown.add(mesh(new THREE.TorusGeometry(0.4, 0.02, 8, 30).rotateX(Math.PI / 2), m.foil));
+  return wheel;
+}
+
+function crown(m: Mats, y: number) {
+  const top = new THREE.Group();
+  top.name = 'corona';
+  top.position.y = y;
+  top.add(mesh(new THREE.TorusGeometry(0.4, 0.02, 8, 30).rotateX(Math.PI / 2), m.foil));
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    rod([0, 0, 0], [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4], 0.01, m.bamboo, crown);
-    crown.add(mesh(new THREE.ConeGeometry(0.05, 0.2, 4), m.flags[i % 5], Math.cos(a) * 0.4, 0.1, Math.sin(a) * 0.4));
+    rod(top, [0, 0, 0], [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4], 0.01, m.bamboo);
+    top.add(mesh(new THREE.ConeGeometry(0.05, 0.2, 4), m.flags[i % 5], Math.cos(a) * 0.4, 0.1, Math.sin(a) * 0.4));
   }
-  g.add(crown);
+  return top;
+}
+
+/** Varillas que sostienen una figura de luces. */
+function outline(g: THREE.Group, m: Mats, f: { y: number; z: number; points: [number, number][] }, every: number) {
+  const n = f.points.length;
+  for (let i = 0; i < n; i += every) {
+    const p = f.points[i], q = f.points[(i + every) % n];
+    rod(g, [p[0], f.y + p[1], f.z], [q[0], f.y + q[1], f.z], 0.012, m.bamboo);
+  }
+}
+
+/** Torre de carrizo con ruedas, estrella de luces y corona, como la de las ferias de pueblo. */
+function castle(g: THREE.Group, m: Mats) {
+  trunk(g, m, 6.8, 0.42, 0.16, 0.8);
+  for (const y of [2.35, 4.05]) rod(g, [-1.12, y, 0.3], [1.12, y, 0.3], 0.02, m.bamboo);
+  for (const { name, x, y, r } of WHEELS) {
+    const w = pinwheel(m, name, r);
+    w.position.set(x, y, 0.36);
+    g.add(w);
+  }
+  outline(g, m, STAR, 6);
+  g.add(crown(m, CROWN_Y));
+}
+
+/** El de las fiestas patronales de los Andes: cinco cuerpos y tirantes que lo sostienen. */
+function tallCastle(g: THREE.Group, m: Mats) {
+  trunk(g, m, 13.4, 0.62, 0.15, 0.92);
+  for (const { name, x, y, r } of TALL.wheels) {
+    const w = pinwheel(m, name, r);
+    w.position.set(x, y, 0.36);
+    g.add(w);
+  }
+  for (const [y, w] of [[2.6, 1.6], [7.4, 1.3], [TALL.rain.y, TALL.rain.w]]) rod(g, [-w, y, 0.3], [w, y, 0.3], 0.024, m.bamboo);
+  for (let i = 0; i < 15; i++) g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), i % 2 ? m.red : m.foil, (i / 7 - 1) * TALL.rain.w * 0.96, TALL.rain.y - 0.09, 0.3));
+  const hoop = new THREE.Group();
+  hoop.name = 'girandula';
+  hoop.position.y = TALL.hoop.y;
+  hoop.add(mesh(new THREE.TorusGeometry(TALL.hoop.r * 0.93, 0.016, 6, 40).rotateX(Math.PI / 2), m.bamboo));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2, c = Math.cos(a) * TALL.hoop.r, s = Math.sin(a) * TALL.hoop.r;
+    rod(hoop, [0, 0, 0], [c, 0, s], 0.013, m.knot);
+    rod(hoop, [0, 0.55, 0], [c * 0.9, 0, s * 0.9], 0.006, m.bamboo);
+    hoop.add(mesh(new THREE.ConeGeometry(0.06, 0.2, 4), m.flags[i % 5], c * 0.95, -0.12, s * 0.95));
+  }
+  g.add(hoop);
+  outline(g, m, TALL.sun, 3);
+  g.add(crown(m, TALL.crown));
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    rod(g, [x * 0.3, 8.6, z * 0.3], [x * 1.5, 0, z * 1.5], 0.006, m.stick);
+    g.add(mesh(new THREE.CylinderGeometry(0.02, 0.012, 0.2, 6), m.knot, x * 1.5, 0.08, z * 1.5));
+  }
 }
 
 /** Hacia dónde apunta cada pico de la piñata. */
@@ -703,6 +779,9 @@ export function buildModel(type: ItemType): THREE.Group {
     }
     case 'castillo':
       castle(g, m);
+      break;
+    case 'castillon':
+      tallCastle(g, m);
       break;
     case 'bote': {
       const can = new THREE.Group();

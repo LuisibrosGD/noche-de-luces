@@ -1,6 +1,6 @@
 # Noche de Luces
 
-Simulador de pirotecnia en 3D: sales a la calle, la plaza, la playa, la azotea, un rancho o un estadio lleno y enciendes todo lo que quieras sin gastar en la real.
+Simulador de pirotecnia en 3D: sales a la calle, la plaza, la playa, la azotea, un rancho, un estadio lleno, un pueblo andino con su banda o un muelle entre lanchas, y enciendes todo lo que quieras sin gastar en la real.
 
 **[Jugar en el navegador](https://luisibrosgd.github.io/noche-de-luces/)** (en computadora, con teclado y mouse)
 
@@ -20,6 +20,7 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 | X, R | Quitar uno, limpiar todo |
 | P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas lo que se puede aventar |
 | V | Ver la repetición de tu show; clic cambia de cámara y G la guarda en video |
+| C | Cambiar las pulgadas de la bomba |
 | B | Armar tus tortas |
 | M | Show con música |
 | T | Ver los retos |
@@ -29,9 +30,9 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 - **Suelo:** volcán, trompo, cascada, tapete de cuetes, humo de colores y bote volador.
 - **Aire:** cohete, cohete con paracaídas, cometas silbadores, candela romana, torta y globo de Cantoya.
 - **Mano:** petardo, bengala, paloma y buscapiés.
-- **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria y show de cien drones.
-- **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana y salva de 21 camaretazos.
-- **Tuyas:** seis tortas que armas tú: tiros, efectos, colores, dirección, ritmo y nombre.
+- **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria de 3 a 12 pulgadas y show de cien drones.
+- **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana, salva de 21 camaretazos y castillo andino.
+- **Tuyas:** seis tortas que armas tú: tiros, efectos, colores, dirección, ritmo, crackers y nombre.
 
 ## Además
 

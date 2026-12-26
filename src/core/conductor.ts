@@ -1,15 +1,16 @@
 import type { ItemType } from './catalog';
+import { type Caliber, shellOf } from './shells';
 
 /** Segundos entre que se enciende y que luce: un cohete debe salir antes para reventar a tiempo. */
 export const LEAD: Partial<Record<ItemType, number>> = {
-  cohete: 1.9, paracaidas: 1.9, bomba: 3.1, torta: 1.65, candela: 1.45, llorona: 2.65, silbador: 2.3, avellanas: 1.55, barril: 1.75,
+  cohete: 1.9, paracaidas: 1.9, torta: 1.65, candela: 1.45, llorona: 2.65, silbador: 2.3, avellanas: 1.55, barril: 1.75,
   tuya1: 1.65, tuya2: 1.65, tuya3: 1.65, tuya4: 1.65, tuya5: 1.65, tuya6: 1.65, pinata: 0.6,
 };
-export const leadOf = (t: ItemType) => LEAD[t] ?? 0;
+export const leadOf = (t: ItemType, caliber: Caliber | null = null) => (caliber ? shellOf(caliber).flight : LEAD[t] ?? 0);
 
 /** Qué tan vistoso es cada uno: al acomodar un show, lo grande va en los golpes fuertes y en el final. */
 const WEIGHT: Partial<Record<ItemType, number>> = {
-  castillo: 9, barril: 9, bomba: 8, tuya1: 7, tuya2: 7, tuya3: 7, tuya4: 7, tuya5: 7, tuya6: 7, torta: 7, llorona: 7, drones: 6, mamarata: 6,
+  castillon: 10, castillo: 9, barril: 9, bomba: 8, tuya1: 7, tuya2: 7, tuya3: 7, tuya4: 7, tuya5: 7, tuya6: 7, torta: 7, llorona: 7, drones: 6, mamarata: 6,
   silbador: 5, avellanas: 5, camaretazos: 5, tapete: 5, cascada: 4, paracaidas: 4, cohete: 3, candela: 3, torito: 3, volcan: 2,
 };
 export const weightOf = (t: ItemType) => WEIGHT[t] ?? 1;

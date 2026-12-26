@@ -69,6 +69,7 @@ export class Replay {
     if (what === 'empieza') {
       this.forget();
       this.connect(true);
+      show.audio.recap();
     } else if (what === 'cierra') this.connect(false);
     if (take.recording && now >= this.nextSample) {
       this.nextSample = now + STEP;
@@ -176,15 +177,15 @@ export class Replay {
   /** Si se empieza a la mitad, vuelve a encender lo que ya venía sonando, como la fuente de un volcán. */
   private resume() {
     const alive = new Map<number, { e: Extract<SoundEvent, { kind: 'loop' }>; level: number }>();
-    for (const e of this.sounds.values.slice(0, this.cursor.sounds)) {
-      if (e.kind === 'loop') alive.set(e.id, { e: { ...e }, level: 1 });
+    this.sounds.values.slice(0, this.cursor.sounds).forEach((e, i) => {
+      if (e.kind === 'loop') alive.set(e.id, { e: { ...e, skip: e.skip + this.t - this.sounds.times[i] }, level: 1 });
       else if (e.kind === 'stop') alive.delete(e.id);
       else if (e.kind !== 'play') {
         const l = alive.get(e.id);
         if (l && e.kind === 'move') l.e.p = e.p;
         else if (l && e.kind === 'level') l.level = e.v;
       }
-    }
+    });
     for (const { e, level } of alive.values()) {
       this.sound(e);
       this.loops.get(e.id)?.level(level);
@@ -288,7 +289,7 @@ export class Replay {
   private sound(e: SoundEvent) {
     const { audio } = this.show;
     if (e.kind === 'play') audio.play(e.name, e.p, e.o);
-    else if (e.kind === 'loop') this.loops.set(e.id, audio.loop(e.name, e.p, e.gain, e.rate, e.reach, e.take));
+    else if (e.kind === 'loop') this.loops.set(e.id, audio.loop(e.name, e.p, e.gain, e.rate, e.reach, e.take, e.skip));
     else if (e.kind === 'move') this.loops.get(e.id)?.move(e.p);
     else if (e.kind === 'level') this.loops.get(e.id)?.level(e.v);
     else this.loops.get(e.id)?.stop();

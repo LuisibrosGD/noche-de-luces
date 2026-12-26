@@ -45,7 +45,11 @@ La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonid
 
 ## Una opción para las tortas propias
 
-En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existir en `palette.ts`), una dirección en `AIMS` y `tilt`, o un ritmo en `PACES` y `GAP`. El taller lo muestra solo; el dibujo de muestra está en `panels/cakes.ts`. No cambies el nombre interno de una opción ya publicada: está en las tortas guardadas y en los enlaces.
+En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existir en `palette.ts`), una dirección en `AIMS` y `tilt`, un ritmo en `PACES` y `GAP`, o una manera de repartir los crackers en `CRACKERS` y `cakeSchedule`. El taller lo muestra solo; el dibujo de muestra está en `panels/cakes.ts`. No cambies el nombre interno de una opción ya publicada: está en las tortas guardadas y en los enlaces.
+
+## Una medida de bomba
+
+Súmala a `CALIBERS` en `src/core/shells.ts`, en orden. Lo demás se calcula solo. No quites una ya publicada: está en los enlaces.
 
 ## Un lugar
 
@@ -59,6 +63,10 @@ En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existi
    - `bell` es de donde llegan las campanadas.
    - `town: createTown(semilla, [zona que ocupa el lugar])` pone el pueblo que se ve desde el dron.
    - `herd` pone animales sueltos: cuál, dónde empieza y el corral del que no sale. Uno nuevo se dibuja en `animals.ts` y se afina en `src/herd.ts`.
+   - `standing` son artículos que ya están armados al llegar, como los castillos del pueblo.
+   - Si hay mar, `sea` lleva su altura, hasta dónde llega y qué tan quieto está. Si queda debajo de donde se camina, pon también `k.obstacles.waterline`; `bahia.ts` es el ejemplo.
+   - Con cerros propios (`createHills`), pon `hills: true` para que el cielo no pinte luces detrás.
+   - `leave` se llama al irse: ahí se apaga lo que el lugar tenga sonando.
    - `moods` son valores propios que la repetición debe anotar, como los brincos de la tribuna.
 3. **`src/world/places.ts`**: agrégalo a `PLACES`. El menú lo muestra solo.
 
@@ -96,6 +104,10 @@ En `src/core/tape.ts`: nombre en `CAMERAS`, distancia y altura en `RIGS` y turno
 **Grabado:** nombre en `RECORDED` de `src/engine/takes.ts` y sus recortes en `tools/sonidos.py`; los pasos están en [sonidos.md](sonidos.md). Si se repite hasta que algo lo apague, va también en `ENDLESS`.
 
 **Por código:** en `src/engine/audio.ts`, nombre en `Made` y receta en `recipes` (segundos que dura y función que calcula cada muestra). Si es ruido continuo, agrégalo a `SEAMED` para que no chasquee al repetirse.
+
+## Un villancico para la banda
+
+En `src/core/villancicos.ts`: sus notas en `CAROLS` y su turno en `PROGRAM`. Cada compás de la melodía debe sumar lo mismo; una prueba lo revisa. Solo piezas tradicionales o de dominio público: *El burrito de Belén*, *Feliz Navidad* y *El tamborilero* tienen dueño.
 
 ## Una figura en el cielo
 

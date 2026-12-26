@@ -1,11 +1,16 @@
 import type { Vec } from '../core/ballistics';
 import { soundDelay } from '../core/hearing';
+import { PROGRAM, type CarolName } from '../core/villancicos';
+import { renderBand } from './band';
 import { decodeTakes, ENDLESS, RECORDED, trimmed, type Recorded } from './takes';
 
 type Made =
   | 'crickets' | 'step' | 'crunch' | 'click' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
   | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea';
-export type SoundName = Made | Recorded;
+/** Música que se calcula la primera vez que hace falta: dura casi un minuto y haría lento el arranque. */
+type Scored = `banda-${CarolName}`;
+const SCORED = Object.fromEntries(PROGRAM.map((n) => [`banda-${n}`, () => renderBand(n)])) as Record<Scored, () => Promise<AudioBuffer>>;
+export type SoundName = Made | Recorded | Scored;
 
 const noise = () => Math.random() * 2 - 1;
 type Synth = (t: number) => number;
@@ -208,7 +213,7 @@ const SEAMED = new Set(['rain', 'wind', 'sea', 'murmur']);
 /** Segundos que se enciman el final y el principio de un bucle. */
 const SEAM = 0.1;
 /** Grabaciones con principio y fin, que suenan una sola vez aunque se pidan con `loop` para moverlas. */
-const TOLD: ReadonlySet<string> = new Set(RECORDED.filter((n) => !ENDLESS.has(n)));
+const TOLD: ReadonlySet<string> = new Set([...RECORDED.filter((n) => !ENDLESS.has(n)), ...Object.keys(SCORED)]);
 
 export interface LoopHandle {
   move(p: Vec): void;
@@ -223,7 +228,7 @@ const silent: LoopHandle = { move() {}, level() {}, stop() {} };
 /** Lo que se puede volver a tocar en la repetición, con la misma toma que sonó. */
 export type SoundEvent =
   | { kind: 'play'; name: SoundName; p: Vec; o: PlayOptions }
-  | { kind: 'loop'; id: number; name: SoundName; p: Vec; gain: number; rate: number; reach: number; take: number }
+  | { kind: 'loop'; id: number; name: SoundName; p: Vec; gain: number; rate: number; reach: number; take: number; /** Segundos que ya llevaba sonando. */ skip: number }
   | { kind: 'move'; id: number; p: Vec } | { kind: 'level'; id: number; v: number } | { kind: 'stop'; id: number };
 
 /** Todo lo que suena: grabaciones de pirotecnia y lo demás hecho por código, con su distancia, dirección y retraso. */
@@ -254,9 +259,30 @@ export class Audio {
   private bus!: { dry: GainNode; wet: GainNode };
   /** A quién se le avisa lo que suena, cuando se está grabando. */
   tape: ((e: SoundEvent) => void) | null = null;
+  /** Lo que sigue sonando y desde cuándo. */
+  private live = new Map<number, { e: Extract<SoundEvent, { kind: 'loop' }>; since: number; level: number }>();
+  private scoring = new Set<Scored>();
 
   constructor() {
     void decodeTakes((name, takes) => this.buffers.set(name, ENDLESS.has(name) ? takes.map((b) => this.endless(b)) : takes));
+  }
+
+  /** Si esa música ya está lista para sonar; la primera vez que se pregunta, la manda a hacer. */
+  ready(name: Scored) {
+    if (!this.scoring.has(name)) {
+      this.scoring.add(name);
+      SCORED[name]().then((b) => this.buffers.set(name, [b]), (e: unknown) => console.warn(`No se pudo hacer la música ${name}`, e));
+    }
+    return this.buffers.has(name) && this.ctx?.state === 'running';
+  }
+
+  /** Le cuenta a la grabación lo que ya venía sonando cuando empezó. */
+  recap() {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const [id, { e, since, level }] of this.live) {
+      this.tape?.({ ...e, skip: e.skip + now - since });
+      this.tape?.({ kind: 'level', id, v: level });
+    }
   }
 
   /** Deja una toma lista para repetirse sin que se note la vuelta. */
@@ -524,7 +550,7 @@ export class Audio {
     src.start(ctx.currentTime + soundDelay(d));
   }
 
-  loop(name: SoundName, p: Vec, gain: number, rate = 1, reach = 5, take = this.pick(name)): LoopHandle {
+  loop(name: SoundName, p: Vec, gain: number, rate = 1, reach = 5, take = this.pick(name), skip = 0): LoopHandle {
     const ctx = this.ctx, buffer = this.buffers.get(name)?.[take];
     if (!ctx || !buffer || this.voices > 60) return silent;
     const src = ctx.createBufferSource();
@@ -534,7 +560,10 @@ export class Audio {
     src.playbackRate.value = rate;
     const c = this.chain(ctx, p, 0.12);
     const id = this.nextLoop++;
-    this.tape?.({ kind: 'loop', id, name, p: { x: p.x, y: p.y, z: p.z }, gain, rate, reach, take });
+    const born = { e: { kind: 'loop' as const, id, name, p: { x: p.x, y: p.y, z: p.z }, gain, rate, reach, take, skip }, since: ctx.currentTime, level: 1 };
+    this.live.set(id, born);
+    // Se entrega una copia: la posición de este sigue cambiando.
+    this.tape?.({ ...born.e });
     let level = 1;
     let at = p;
     // Se llama en cada cuadro, pero solo se anota lo que se alcanzaría a oír.
@@ -546,24 +575,25 @@ export class Audio {
     apply();
     src.connect(c.air);
     // El siseo puede empezar en cualquier punto; el silbido y la alarma tienen principio.
-    src.start(0, ENDLESS.has(name) && name !== 'alarm' ? Math.random() * buffer.duration : 0);
+    src.start(0, ENDLESS.has(name) && name !== 'alarm' ? Math.random() * buffer.duration : skip * rate);
     this.voices++;
     let done = false;
     return {
       move: (q) => {
-        at = q;
+        at = born.e.p = { x: q.x, y: q.y, z: q.z };
         if (this.tape && Math.hypot(q.x - noted.x, q.y - noted.y, q.z - noted.z) > 0.25) this.tape({ kind: 'move', id, p: (noted = { x: q.x, y: q.y, z: q.z }) });
         c.pan.positionX.value = q.x; c.pan.positionY.value = q.y; c.pan.positionZ.value = q.z;
         apply();
       },
       level: (v) => {
-        level = v;
+        level = born.level = v;
         apply();
         if (this.tape && Math.abs(v - loud) > 0.04) this.tape({ kind: 'level', id, v: (loud = v) });
       },
       stop: () => {
         if (done) return;
         done = true;
+        this.live.delete(id);
         this.tape?.({ kind: 'stop', id });
         this.voices--;
         c.gain.gain.cancelScheduledValues(ctx.currentTime);

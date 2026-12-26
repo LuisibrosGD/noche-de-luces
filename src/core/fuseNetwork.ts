@@ -11,6 +11,8 @@ export interface Link {
 export class FuseNetwork {
   links: Link[] = [];
   private lit = new Set<number>();
+  /** Los que ya no están, pero cuyas mechas siguen tendidas. */
+  private gone = new Set<number>();
 
   constructor(readonly speed: number) {}
 
@@ -45,8 +47,9 @@ export class FuseNetwork {
       const p = this.progress(l, t);
       if (p.a + p.b < 1) continue;
       this.links.splice(this.links.indexOf(l), 1);
-      for (const id of [l.a, l.b]) {
-        if (this.lit.has(id)) continue;
+      // El fuego prende el extremo al que llega, no el de donde salió: ese pudo recargarse mientras tanto.
+      for (const [id, from] of [[l.a, l.fromA], [l.b, l.fromB]] as const) {
+        if (from !== null || this.lit.has(id)) continue;
         this.ignite(id, t);
         fired.push(id);
       }
@@ -54,16 +57,27 @@ export class FuseNetwork {
     return fired;
   }
 
+  /** Alguna mecha sigue ardiendo, aunque lo que la encendió ya haya terminado. */
+  get burning() { return this.links.some((l) => l.fromA !== null || l.fromB !== null); }
+
+  /** Lo quitó el jugador: sus mechas se van con él. */
   remove(id: number) {
     this.links = this.links.filter((l) => l.a !== id && l.b !== id);
     this.lit.delete(id);
   }
 
-  /** Vuelve a estar como nuevo: se puede unir y encender otra vez. */
-  rearm(id: number) { this.remove(id); }
+  /** Se retiró solo, al terminar: el fuego todavía puede pasar por donde estaba. */
+  retire(id: number) {
+    this.gone.add(id);
+    this.links = this.links.filter((l) => l.fromA !== null || l.fromB !== null || !this.gone.has(l.a) || !this.gone.has(l.b));
+  }
+
+  /** Se puede unir y encender otra vez. Las mechas que ya encendió siguen su camino. */
+  rearm(id: number) { this.lit.delete(id); }
 
   clear() {
     this.links = [];
     this.lit.clear();
+    this.gone.clear();
   }
 }

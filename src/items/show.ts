@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { positionAt, type Vec } from '../core/ballistics';
 import { blastEffect, soundDelay } from '../core/hearing';
 import type { Obstacles } from '../core/obstacles';
+import { sink } from '../core/shells';
 import type { ChallengeId } from '../core/challenges';
 import { Timeline } from '../core/timeline';
 import type { Audio } from '../engine/audio';
@@ -110,8 +111,30 @@ export class Show {
     this.sparks.emit({ p, v: { x: 0, y: 0, z: 0 }, birth: this.now, life, color, size, gravity: 0, pull: size });
   }
 
-  /** Estallido en el aire. `scale` 1 es el de un cohete. Con `pair` se respetan los dos colores aunque esa figura suela tener los suyos. */
-  burst(p: Vec, kind: BurstKind, scale = 1, color: RGB = any(VIVID), pair?: RGB) {
+  /** Crackers: donde se apagan las chispas de un estallido revientan granitos, cada uno con su destello. `after` es cuánto tardan en empezar; con `weep` acompañan a unas luces que van cayendo. */
+  crackers(p: Vec, scale: number, after = 1.05, weep = false) {
+    const q = Math.sqrt(scale), grain = Math.min(q, 1.9), glare = Math.min(1, 1.7 / q), air = { drag: 1.6, gravity: 3.6, wind: { ...WIND } };
+    for (const d of sphere(Math.round(430 * Math.min(scale, 2.6)) + 20, 0.12)) {
+      const speed = 41 * q * rnd(0.55, 1.05), v = { x: d.x * speed, y: d.y * speed, z: d.z * speed };
+      // Muchos al principio y unos cuantos rezagados.
+      const at = after + rnd(0, 1.15) * rnd(0.35, 1), o = positionAt(p, v, at, weep ? { ...air, gravity: sink(p, v, 4.6, air.drag) } : air), birth = this.now + at;
+      this.sparks.emit({ p: o, v: { x: 0, y: 0, z: 0 }, birth, life: rnd(0.07, 0.14), color: mul(C.blanco, 5 * glare), size: 0.5 * grain, gravity: 0 });
+      for (let i = 0; i < 3; i++) {
+        const v2 = { x: rnd(-9, 9), y: rnd(-9, 9), z: rnd(-9, 9) };
+        this.sparks.emit({ p: o, v: v2, birth, life: rnd(0.16, 0.4), color: mul(C.dorado, 4 * glare), color2: mul(C.naranja, 2 * glare), size: 0.2 * grain, drag: 4, gravity: 4, trail: 0.05, segments: 1 });
+      }
+    }
+    // Dos tomas encimadas: con una sola se oye corto y queda tapado por el tronido.
+    for (const [wait, gain] of [[0, 2.4], [0.5, 1.8]]) {
+      this.timeline.at(this.now + after + wait, () => this.audio.play('crackle', p, { gain: gain * Math.min(q, 1.7), rate: rnd(0.95, 1.15), reach: 80 * Math.max(1, Math.min(q, 2)), echo: 0.35 }));
+    }
+  }
+
+  /**
+   * Estallido en el aire. `scale` 1 es el de un cohete. Con `pair` se respetan los dos colores aunque esa figura suela tener los suyos.
+   * Con `weep` sus luces caen titilando, como las del llanto, y se apagan a media altura entre el cielo y los techos.
+   */
+  burst(p: Vec, kind: BurstKind, scale = 1, color: RGB = any(VIVID), pair?: RGB, { crackers = kind === 'crepitante', weep = false } = {}) {
     const { now, sparks } = this;
     const second = pair ?? any(VIVID.filter((c) => c !== color));
     const q = Math.sqrt(scale);
@@ -121,12 +144,16 @@ export class Show {
     // A las enormes también se les baja el brillo: son tantas chispas juntas que taparían el color.
     const long = scale > 2 ? 1.35 : 1;
     const dim = Math.min(1, scale / 0.35);
-    const soft = scale > 2 ? 0.5 : 1;
-    const star = (d: Vec, speed: number, { life = rnd(1.5, 2), color: c1 = mul(color, 3), color2: c2, ...o }: Partial<Parameters<Sparks['emit']>[0]>) =>
+    const soft = scale > 2 ? 0.5 * Math.min(1, Math.sqrt(6.5 / scale)) : 1;
+    // De 8 pulgadas en adelante crece el estallido, no cada chispa: si no, se juntan en una mancha blanca.
+    const fine = Math.min(1, 2.55 / q);
+    const star = (d: Vec, speed: number, { life = rnd(1.5, 2), color: c1 = mul(color, 3), color2: c2, size = 0.55 * q, drag = 1.6, ...o }: Partial<Parameters<Sparks['emit']>[0]>) => {
+      const v = { x: d.x * speed, y: d.y * speed, z: d.z * speed }, slow = rnd(4, 5.2);
       sparks.emit({
-        p, v: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, birth: now, life: life * long, color: mul(c1, soft), color2: c2 && mul(c2, soft),
-        size: 0.55 * q, drag: 1.6, gravity: 3.6, ...o,
+        p, v, birth: now, life: life * long, color: mul(c1, soft), color2: c2 && mul(c2, soft),
+        size: size * fine, drag, gravity: 3.6, ...o, ...(weep && { life: slow, gravity: sink(p, v, slow, drag), flicker: Flicker.Twinkle }),
       });
+    };
 
     switch (kind) {
       case 'peonia':
@@ -179,18 +206,8 @@ export class Show {
         for (const d of sphere(Math.round(100 * scale), 0.05)) {
           const speed = 40 * q * rnd(0.85, 1.05);
           const v = { x: d.x * speed, y: d.y * speed, z: d.z * speed };
-          const life = rnd(1.3, 1.6);
-          sparks.emit({ p, v, birth: now, life, color: mul(color, 2.6), size: 0.45 * q, drag: 1.6, gravity: 3.6, trail: 0.3, segments: 2 });
-          for (let i = 0; i < 8; i++) {
-            const at = life * 0.85 + rnd(0, 0.95);
-            const o = positionAt(p, v, at, { drag: 1.6, gravity: 3.6, wind: WIND });
-            sparks.emit({
-              p: { x: o.x + rnd(-1.6, 1.6) * q, y: o.y + rnd(-1.6, 1.6) * q, z: o.z + rnd(-1.6, 1.6) * q },
-              v: { x: 0, y: 0, z: 0 }, birth: now + at, life: rnd(0.05, 0.12), color: mul(C.blanco, 4.5), size: 0.45 * q, gravity: 0,
-            });
-          }
+          sparks.emit({ p, v, birth: now, life: rnd(1.3, 1.6), color: mul(color, 2.6), size: 0.45 * q, drag: 1.6, gravity: 3.6, trail: 0.3, segments: 2 });
         }
-        this.timeline.at(now + 1.15, () => this.audio.play('crackle', p, { gain: 0.9 * q, reach: 60, echo: 0.3 }));
         break;
       }
       case 'corazon': {
@@ -206,12 +223,15 @@ export class Show {
         break;
       }
     }
+    // El sauce y el llanto caen despacio: si crujieran al segundo, sería antes de que se vieran.
+    if (crackers) this.crackers(p, scale, weep ? 2.2 : kind === 'llanto' || kind === 'sauce' ? 1.7 : 1.05 * long, weep);
     this.flare(p, mul(C.blanco, 3.2 * dim), 5.5 * Math.min(q, 1.9), 0.13);
     this.flare(p, mul(glow, 0.22 * dim * dim), 24 * Math.min(q, 1.9), 0.4);
-    this.lights.burst(p, mul(glow, 1), 2.6 * Math.min(1.1, q), fade, now);
+    this.lights.burst(p, mul(glow, 1), 2.6 * Math.min(1.1, q), weep ? 3 : fade, now);
     this.puffs(p, Math.round(12 * q), { spread: 6 * q, speed: 6 * q, size: 5 * q, grow: 1.5, alpha: 0.16, life: 6 });
-    this.audio.play('boom', p, { gain: 2.1 * Math.min(q, 1.7), rate: Math.max(0.62, 1.2 - 0.25 * scale), reach: 90, echo: 0.8 });
-    this.blast(p, 14 * Math.min(scale, 3.6));
+    this.audio.play('boom', p, { gain: 2.1 * Math.min(q, 1.7), rate: scale > 7 ? 0.54 : Math.max(0.62, 1.2 - 0.25 * scale), reach: 90, echo: 0.8 });
+    // Las de más de 8 pulgadas abren más lejos y aun así deben sentirse más.
+    this.blast(p, 14 * (Math.min(scale, 3.6) + Math.max(0, scale - 6.5) * 0.6));
     this.onSky.forEach((f) => f(p, scale));
   }
 }

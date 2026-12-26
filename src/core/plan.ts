@@ -1,8 +1,9 @@
 import { type Cake, cleanName, readCake, STARTERS } from './cake';
 import { isTuya, TYPES, type ItemType } from './catalog';
+import { type Caliber, readCaliber } from './shells';
 
 /** Un artículo colocado: dónde, hacia dónde mira y en qué segundo del show luce. */
-export interface PlanItem { type: ItemType; x: number; z: number; yaw: number; cue: number | null; cake: Cake | null }
+export interface PlanItem { type: ItemType; x: number; z: number; yaw: number; cue: number | null; cake: Cake | null; /** Pulgadas, solo en las bombas. */ caliber?: Caliber }
 /** Todo lo necesario para volver a armar un show en otra computadora. */
 export interface Plan {
   name: string; place: string; hour: string; weather: string;
@@ -24,14 +25,16 @@ export function pack(p: Plan): unknown[] {
   const cakes: string[] = [];
   const items = p.items.map((i) => {
     const row: unknown[] = [i.type, cm(i.x), cm(i.z), cm(i.yaw), i.cue === null ? -1 : cm(i.cue)];
+    // El sexto dato es la receta de una torta o las pulgadas de una bomba.
+    if (i.type === 'bomba') row.push(readCaliber(i.caliber));
     if (i.cake) {
-      const c = JSON.stringify([i.cake.name, ...i.cake.stages.map((s) => [s.shots, s.effect, s.colors, s.aim, s.pace, s.size])]);
+      const c = JSON.stringify([i.cake.name, ...i.cake.stages.map((s) => [s.shots, s.effect, s.colors, s.aim, s.pace, s.size, s.crackers])]);
       if (!cakes.includes(c)) cakes.push(c);
       row.push(cakes.indexOf(c));
     }
     return row;
   });
-  return [1, p.name, p.place, p.hour, p.weather, [cm(p.view.x), cm(p.view.z), cm(p.view.yaw), cm(p.view.pitch)], items, p.links, cakes.map((c) => JSON.parse(c)), p.song];
+  return [2, p.name, p.place, p.hour, p.weather, [cm(p.view.x), cm(p.view.z), cm(p.view.yaw), cm(p.view.pitch)], items, p.links, cakes.map((c) => JSON.parse(c)), p.song];
 }
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -41,22 +44,24 @@ const word = (v: unknown) => (typeof v === 'string' && /^[a-z]{1,20}$/.test(v) ?
 /** Lee lo que escribió `pack`. No confía en nada: el enlace lo pudo escribir cualquiera. */
 export function unpack(v: unknown): Plan | null {
   const r = arr(v);
-  if (r[0] !== 1) return null;
+  if (r[0] !== 1 && r[0] !== 2) return null;
+  // Los de la versión 1 son de antes de los crackers: solo los llevan en el final.
   const cakes = arr(r[8]).slice(0, PLAN_MAX).map((c) => {
     const [name, ...stages] = arr(c);
-    return readCake({ name, stages: stages.map((s) => { const [shots, effect, colors, aim, pace, size] = arr(s); return { shots, effect, colors, aim, pace, size }; }) }, STARTERS[0]);
+    return readCake({ name, stages: stages.map((s) => { const [shots, effect, colors, aim, pace, size, crackers = 'no'] = arr(s); return { shots, effect, colors, aim, pace, size, crackers }; }) }, STARTERS[0]);
   });
   // Si una fila no sirve se descarta, pero las mechas siguen apuntando a las que quedan.
   const where = new Map<number, number>();
   const items: PlanItem[] = [];
   arr(r[6]).slice(0, PLAN_MAX).forEach((row, n) => {
-    const [type, x, z, yaw, cue, cake] = arr(row);
+    const [type, x, z, yaw, cue, extra] = arr(row);
     if (!TYPES.includes(type as ItemType) || type === 'bengala') return;
     const t = type as ItemType;
     where.set(n, items.length);
     items.push({
       type: t, x: num(x, -500, 500), z: num(z, -500, 500), yaw: num(yaw, -1000, 1000), cue: typeof cue === 'number' && cue >= 0 ? num(cue, 0, SHOW_MAX) : null,
-      cake: isTuya(t) ? (cakes[cake as number] ?? STARTERS[0]) : null,
+      cake: isTuya(t) ? (cakes[extra as number] ?? STARTERS[0]) : null,
+      ...(t === 'bomba' && { caliber: readCaliber(extra) }),
     });
   });
   if (!items.length) return null;

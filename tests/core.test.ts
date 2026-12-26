@@ -67,6 +67,29 @@ describe('mechas unidas', () => {
     net.remove(2);
     expect(run(net, 5)).toEqual([]);
   });
+  it('lo que se recarga no apaga la mecha que ya encendió, ni se vuelve a prender con ella', () => {
+    const net = new FuseNetwork(1);
+    net.link(1, 2, 8); net.link(2, 3, 1);
+    net.ignite(1, 0);
+    net.update(3);
+    net.rearm(1);
+    expect(net.burning).toBe(true);
+    expect(run(net, 12).map((f) => f[0])).toEqual([2, 3]);
+    expect(net.burning).toBe(false);
+  });
+  it('lo que se retira solo deja pasar el fuego por donde estaba', () => {
+    const net = new FuseNetwork(1);
+    net.link(1, 2, 1); net.link(2, 3, 1);
+    net.retire(2);
+    net.ignite(1, 0);
+    expect(run(net, 5).map((f) => f[0])).toEqual([2, 3]);
+  });
+  it('una mecha apagada entre dos que ya no están se recoge', () => {
+    const net = new FuseNetwork(1);
+    net.link(1, 2, 1); net.link(2, 3, 1);
+    net.retire(1); net.retire(2);
+    expect(net.links).toHaveLength(1);
+  });
 });
 
 describe('orden de disparos', () => {

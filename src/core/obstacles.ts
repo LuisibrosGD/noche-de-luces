@@ -18,6 +18,8 @@ export class Obstacles {
   deck: { x0: number; x1: number; z0: number; z1: number } | null = null;
   /** Dónde el suelo es agua: apaga en vez de rebotar. */
   water: ((x: number, z: number) => boolean) | null = null;
+  /** Altura de esa agua. */
+  waterline = 0;
 
   box(b: Block) {
     this.blocks.push(b);

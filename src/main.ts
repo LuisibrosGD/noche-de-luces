@@ -16,6 +16,7 @@ import { Replay } from './replay';
 import { Player } from './player';
 import { isTuya, Picker, TUYAS, type ItemType } from './core/catalog';
 import { readCake, STARTERS } from './core/cake';
+import { readCaliber } from './core/shells';
 import { autoCues, decodePlan, type Plan } from './core/plan';
 import { CakesPanel } from './panels/cakes';
 import { Sheets, type SheetId } from './panels/dom';
@@ -109,6 +110,7 @@ function boot() {
     // Lo que se encendió en otro lugar no cabría igual aquí.
     game.before = null;
     if (place) {
+      place.leave?.();
       game.clear();
       newYear.stop();
       scene.remove(place.group);
@@ -120,11 +122,13 @@ function boot() {
     place = next;
     scene.add(place.group);
     sky.uniforms.uShore.value = place.sea === null ? 0 : 1;
+    sky.uniforms.uHills.value = place.hills ? 1 : 0;
     daylight.set(daylight.kind, place);
     show.enter(place);
     player.enter(place);
     weather.enter(place);
     crowd.enter();
+    game.furnish();
     renderer.shadowMap.needsUpdate = true;
     ui.markPlace(id);
   };
@@ -165,6 +169,8 @@ function boot() {
   game.places = Array.isArray(saved.places) ? saved.places : [];
   game.cakes = STARTERS.map((c, i) => readCake(Array.isArray(saved.cakes) ? saved.cakes[i] : null, c));
   ui.nameCakes(game.cakes);
+  game.caliber = readCaliber(saved.caliber);
+  ui.nameBomb(game.caliber);
   film.quality = saved.quality === 1080 ? 1080 : 720;
   const shows = readSaved(saved.shows);
   ui.goals(goals);
@@ -179,7 +185,7 @@ function boot() {
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
         volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, shows, quality: film.quality,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, shows, quality: film.quality,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
@@ -476,6 +482,11 @@ function boot() {
     else if (e.code === 'KeyB') openSheet('cakes');
     else if (e.code === 'KeyM') openSheet('music');
     else if (e.code === 'KeyT') ui.toggleGoals();
+    else if (e.code === 'KeyC') {
+      if (!game.resize(e.shiftKey ? -1 : 1)) return;
+      ui.nameBomb(game.caliber);
+      applySettings();
+    }
     else if (e.code === 'KeyX') game.removeTarget();
     else if (e.code === 'KeyR' && !e.ctrlKey) {
       showtime.stop();

@@ -153,7 +153,7 @@ export class Sparks {
       const hit = this.world.path(part.p, part.v, left, air);
       if (!hit) break;
       this.write({ ...part, cut: hit.t });
-      if (bounces === 2 || (hit.p.y < 0.05 && this.world.water?.(hit.p.x, hit.p.z))) return;
+      if (bounces === 2 || (hit.p.y < this.world.waterline + 0.05 && this.world.water?.(hit.p.x, hit.p.z))) return;
       const n = hit.n;
       part = {
         ...part,

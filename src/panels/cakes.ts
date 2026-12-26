@@ -1,4 +1,4 @@
-import { AIMS, cakeSchedule, cleanName, COLORS, EFFECTS, MAX_SHOTS, NAME_MAX, PACES, readCake, SIZES, STAGE_NAMES, STARTERS, totalShots, type Cake, type CakeShot, type ColorId, type Stage } from '../core/cake';
+import { AIMS, cakeSchedule, cleanName, COLORS, CRACKERS, EFFECTS, MAX_SHOTS, NAME_MAX, PACES, readCake, SIZES, STAGE_NAMES, STARTERS, totalShots, type Cake, type CakeShot, type ColorId, type Stage } from '../core/cake';
 import { pick, seeded } from '../core/random';
 import { C } from '../items/palette';
 import { el, make, plural } from './dom';
@@ -62,7 +62,7 @@ export class CakesPanel {
   }
 
   private stage(s: Stage, i: number) {
-    const choose = (title: string, key: 'effect' | 'aim' | 'pace' | 'size', options: Record<string, string>) => {
+    const choose = (title: string, key: 'effect' | 'aim' | 'pace' | 'size' | 'crackers', options: Record<string, string>) => {
       const box = document.createElement('select');
       for (const [value, text] of Object.entries(options)) box.add(new Option(text, value));
       box.value = s[key];
@@ -94,7 +94,7 @@ export class CakesPanel {
     }
     return make('section', { className: 'stage' }, make('h3', { textContent: STAGE_NAMES[i] }),
       make('label', { className: 'row' }, 'Tiros', make('span', { className: 'count' }, range, count)),
-      choose('Efecto', 'effect', EFFECTS), choose('Dirección', 'aim', AIMS), choose('Ritmo', 'pace', PACES), choose('Tamaño', 'size', SIZES),
+      choose('Efecto', 'effect', EFFECTS), choose('Dirección', 'aim', AIMS), choose('Ritmo', 'pace', PACES), choose('Tamaño', 'size', SIZES), i === 2 ? make('div', { className: 'row' }, 'Crackers', make('span', { className: 'fixed', textContent: 'En todos' })) : choose('Crackers', 'crackers', CRACKERS),
       make('div', { className: 'row' }, 'Colores', colors));
   }
 
@@ -106,6 +106,7 @@ export class CakesPanel {
       stages: [5, 9, 8].map((shots, i) => ({
         shots: shots + Math.floor(r() * 6), effect: pick(r, keys(EFFECTS)), colors: [...tones].sort(() => r() - 0.5).slice(0, 1 + Math.floor(r() * tones.length)),
         aim: pick(r, keys(AIMS)), pace: i === 2 ? pick(r, ['rapido', 'golpe'] as const) : pick(r, keys(PACES)), size: i === 2 ? pick(r, ['mediano', 'grande'] as const) : pick(r, keys(SIZES)),
+        crackers: pick(r, keys(CRACKERS)),
       })),
     }, STARTERS[this.n]);
     this.t = 0;
@@ -156,7 +157,7 @@ export class CakesPanel {
           x = Math.cos(j * 2.4 + i) * d;
           y = Math.sin(j * 2.4 + i) * d;
         }
-        const spark = s.effect === 'crepitante' && k > 0.45 && (j + Math.floor(now / 50)) % 3 === 0;
+        const spark = (s.crackers || s.effect === 'crepitante') && k > 0.45 && (j + Math.floor(now / 50)) % 3 === 0;
         g.fillStyle = spark ? `rgb(255 250 235 / ${1 - k * 0.6})` : css(k > 0.55 ? s.second : s.color, 1 - k);
         g.beginPath();
         g.arc(o.x + x * r, o.y + y * r + fall * k * k, s.effect === 'palmera' ? 2.6 : 1.7, 0, 7);

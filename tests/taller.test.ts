@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { cakeSchedule, cleanName, MAX_SHOTS, readCake, STARTERS, totalShots } from '../src/core/cake';
 import { TUYAS } from '../src/core/catalog';
-import { arrange, Conductor, findBeats } from '../src/core/conductor';
+import { positionAt } from '../src/core/ballistics';
+import { arrange, Conductor, findBeats, leadOf } from '../src/core/conductor';
 import { autoCues, decodePlan, encodePlan, pack, unpack, type Plan } from '../src/core/plan';
 import { seeded } from '../src/core/random';
+import { CALIBERS, CLASSIC, readCaliber, shellOf, sink, turnCaliber } from '../src/core/shells';
+import { cakeShots, lloronaShots } from '../src/core/schedule';
 
 describe('tortas propias', () => {
   it('hay una de ejemplo por cada lugar de la barra, y todas ya son válidas', () => {
@@ -16,6 +19,31 @@ describe('tortas propias', () => {
       expect(s).toHaveLength(totalShots(c));
       for (let i = 1; i < s.length; i++) expect(s[i].at).toBeGreaterThan(s[i - 1].at);
       expect(s[0].color).toBe(c.stages[0].colors[0]);
+    }
+  });
+  it('los crackers salen solo en algunos tiros, nunca dos seguidos', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      for (let n = 1; n <= MAX_SHOTS; n++) {
+        const cake = (crackers: string) => readCake({ stages: [{ shots: n, crackers }, { shots: 0 }, { shots: 0 }] }, STARTERS[0]);
+        const s = cakeSchedule(cake('algunos'), seeded(seed)).map((x) => x.crackers), count = s.filter(Boolean).length;
+        expect(count).toBeGreaterThan(0);
+        expect(count).toBeLessThanOrEqual(Math.max(1, n / 3));
+        s.forEach((on, i) => expect(on && !!s[i + 1]).toBe(false));
+        expect(cakeSchedule(cake('ultimo'), seeded(seed)).map((x) => x.crackers).lastIndexOf(true)).toBe(n - 1);
+        expect(cakeSchedule(cake('no'), seeded(seed)).some((x) => x.crackers)).toBe(false);
+      }
+    }
+  });
+  it('el final truena entero en crackers, aunque la receta diga otra cosa', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      for (const [shots, early] of [[cakeShots(seeded(seed)), 5], [lloronaShots(seeded(seed)), 4]] as const) {
+        expect(shots.filter((s) => s.finale).every((s) => s.crackers)).toBe(true);
+        expect(shots.filter((s) => !s.finale && s.crackers)).toHaveLength(early);
+      }
+    }
+    for (const c of STARTERS) {
+      const quiet = readCake({ stages: c.stages.map((s) => ({ ...s, crackers: 'no' })) }, c), n = quiet.stages[2].shots;
+      expect(cakeSchedule(quiet, seeded(1)).map((s) => s.crackers)).toEqual(Array.from({ length: totalShots(c) }, (_, i) => i >= totalShots(c) - n));
     }
   });
   it('en V salen por parejas, una a cada lado', () => {
@@ -38,6 +66,38 @@ describe('tortas propias', () => {
     expect(cleanName('<img src=x onerror="a()">', 'Torta', 60)).not.toMatch(/[<>"'=()&]/);
     expect(cleanName('  Doña   Chelo ¡2027! ', 'x')).toBe('Doña Chelo ¡2027');
     expect(cleanName('<<>>', 'Torta')).toBe('Torta');
+  });
+});
+
+describe('bombas por pulgadas', () => {
+  it('a más pulgadas, más alto, más ancho y más tarda; ninguna abre después de empezar a caer', () => {
+    const all = CALIBERS.map(shellOf);
+    all.forEach((s, i) => {
+      const top = positionAt({ x: 0, y: 0, z: 0 }, { x: 0, y: s.speed, z: 0 }, s.flight, { drag: 0.55, gravity: 9.8, wind: { x: 0, y: 0, z: 0 } }).y;
+      const before = positionAt({ x: 0, y: 0, z: 0 }, { x: 0, y: s.speed, z: 0 }, s.flight - 0.1, { drag: 0.55, gravity: 9.8, wind: { x: 0, y: 0, z: 0 } }).y;
+      expect(top).toBeCloseTo(s.height, 1);
+      expect(top).toBeGreaterThan(before);
+      expect(leadOf('bomba', CALIBERS[i])).toBe(s.flight);
+      if (!i) return;
+      for (const key of ['flight', 'height', 'spread', 'tube'] as const) expect(s[key]).toBeGreaterThan(all[i - 1][key]);
+    });
+  });
+  it('sus luces se apagan a media altura: ni arriba ni junto a los techos', () => {
+    for (const { height, spread } of CALIBERS.map(shellOf)) {
+      const p = { x: 0, y: height, z: 0 }, speed = 44 * Math.sqrt(6.5 * spread);
+      for (const up of [-1, 0, 1]) for (const life of [4, 5.2]) {
+        const v = { x: 0, y: up * speed, z: 0 }, t = life * 0.88;
+        const high = positionAt(p, v, t, { drag: 1.6, gravity: 5.2 }).y, end = positionAt(p, v, t, { drag: 1.6, gravity: sink(p, v, life, 1.6) }).y;
+        expect(end).toBeCloseTo((high + 8) / 2, 4);
+        expect(positionAt(p, v, life, { drag: 1.6, gravity: sink(p, v, life, 1.6) }).y).toBeGreaterThan(8);
+      }
+    }
+  });
+  it('se recorren todas en los dos sentidos y lo que no existe vuelve a la de siempre', () => {
+    let c = CALIBERS[0] as (typeof CALIBERS)[number];
+    for (const want of [4, 5, 6, 7, 8, 10, 12, 3]) expect((c = turnCaliber(c))).toBe(want);
+    expect(turnCaliber(3, -1)).toBe(12);
+    for (const bad of [undefined, null, 9, '5', NaN]) expect(readCaliber(bad)).toBe(CLASSIC);
   });
 });
 
@@ -89,6 +149,20 @@ describe('compartir un show', () => {
     const s = await encodePlan(plan);
     expect(s).toMatch(/^[\w-]+$/);
     expect(await decodePlan(s)).toEqual(plan);
+  });
+  it('las bombas llegan con sus pulgadas; las de un enlace viejo son de 8', () => {
+    const raw = pack({ ...plan, items: [{ type: 'bomba', x: 0, z: 0, yaw: 0, cue: null, cake: null, caliber: 12 }] }) as any[];
+    expect(unpack(raw)!.items[0].caliber).toBe(12);
+    raw[6][0].length = 5;
+    expect(unpack(raw)!.items[0].caliber).toBe(8);
+  });
+  it('un enlace de antes de los crackers se sigue leyendo, y solo los lleva en el final', () => {
+    const raw = pack(plan) as any[];
+    raw[0] = 1;
+    for (const c of raw[8]) for (const s of c.slice(1)) s.length = 6;
+    const old = unpack(raw)!;
+    expect(old.items).toHaveLength(3);
+    expect(old.items[1].cake).toEqual({ ...plan.items[1].cake!, stages: plan.items[1].cake!.stages.map((s, i) => ({ ...s, crackers: i === 2 ? 'todos' : 'no' })) });
   });
   it('un show lleno cabe en un enlace que se puede mandar', async () => {
     const r = seeded(4), full = { ...plan, items: Array.from({ length: 80 }, (_, i) => ({ ...plan.items[i % 3], x: Math.round(r() * 2000) / 100, z: Math.round(r() * 2000) / 100, cue: Math.round(r() * 18000) / 100 })) };

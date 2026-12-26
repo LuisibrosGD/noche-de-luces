@@ -213,12 +213,12 @@ export function torta(it: Item) {
   it.group.add(scorch(1.2));
   fire(it, shots, (i) => {
     const from = it.world(((i % 5) - 2) * 0.074, 0.25, (Math.floor(i / 5) - 2) * 0.074);
-    const { tilt, finale } = shots[i];
+    const { tilt, finale, crackers } = shots[i];
     const color = finale ? C.dorado : VIVID[(i * 5 + it.id) % VIVID.length];
     show.audio.play('thump', from, { gain: 1.25, reach: 24, echo: 0.5 });
     show.blast(from, 0.25);
     comet(it, from, aim(it, tilt), rnd(47, 51), rnd(1.4, 1.55), color, 0.28, (p) =>
-      show.burst(p, finale ? any(['sauce', 'crepitante'] as const) : any(['peonia', 'crisantemo', 'crepitante', 'anillo', 'palmera'] as const), finale ? 0.55 : 0.42, color));
+      show.burst(p, finale ? 'sauce' : any(['peonia', 'crisantemo', 'anillo', 'palmera'] as const), finale ? 0.55 : 0.42, color, undefined, { crackers }));
   });
 }
 
@@ -228,12 +228,13 @@ export function tuya(it: Item) {
   const shots = cakeSchedule(it.cake ?? STARTERS[0], Math.random);
   it.group.add(scorch(1.2));
   fire(it, shots, (i) => {
-    const { tilt, effect, scale, ...s } = shots[i], tube = cakeTube(i, shots.length);
+    const { tilt, effect, scale, crackers, ...s } = shots[i], tube = cakeTube(i, shots.length);
     const from = it.world(tube.x, 0.25, tube.z), color = C[s.color];
     show.audio.play('thump', from, { gain: 0.95 + 0.6 * scale, rate: 1.2 - 0.35 * scale, reach: 24, echo: 0.5 });
     show.blast(from, 0.25);
     comet(it, from, aim(it, tilt), rnd(47, 51), rnd(1.4, 1.55), color, 0.2 + 0.16 * scale, (p) => {
-      if (effect !== 'cometa') return show.burst(p, effect, scale, color, C[s.second]);
+      if (effect !== 'cometa') return show.burst(p, effect, scale, color, C[s.second], { crackers: crackers || effect === 'crepitante' });
+      if (crackers) show.crackers(p, scale * 0.6, 0.35);
       // Solo el cometa: se deshace en unas cuantas chispas, sin estallar.
       for (let k = 0; k < 16 + 30 * scale; k++) {
         const a = Math.random() * 7, y = rnd(-1, 1), r = Math.sqrt(1 - y * y), v = rnd(2, 6);
