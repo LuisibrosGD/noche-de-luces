@@ -4,7 +4,7 @@
 
 | Carpeta | Qué contiene | De qué depende |
 |---|---|---|
-| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, personajes y sus frases, receta de las tortas propias, golpes de una canción, el show sin fin y lo que viaja en un enlace | De nada |
+| `src/core` | Reglas puras: trayectorias, choques, mechas, susto, retos, Año Nuevo, vuelo del dron, categorías, figuras de los cien drones, animales, cámaras de la repetición, lente y pulso del celular, personajes y sus frases, receta de las tortas propias, golpes de una canción, el show sin fin y lo que viaja en un enlace | De nada |
 | `src/engine` | Chispas, humo, luces, sonido, reflejos y la grabación de poses | `core` |
 | `src/world` | Lugares, cielo, hora, clima, nieve, agua y figuras de personas y animales | `core`, `engine` |
 | `src/items` | Artículos y sus efectos | `core`, `engine`, y de `world` el tipo `Place`, las texturas y las figuras |
@@ -15,6 +15,7 @@ Encima están las piezas que los unen:
 - `game.ts`: colocar, encender, unir mechas, aventar y limpiar.
 - `crowd.ts`: vecinos, perros y alarmas; `herd.ts`, los animales del rancho.
 - `replay.ts`: graba el show y lo repite.
+- `phone.ts`: el celular: su lente, su pantalla y su grabación.
 - `showtime.ts`: lee la canción y enciende cada cosa a su hora.
 - `relax.ts`: el modo relajado, con la cámara sentada y los disparos que pide a `core/relax.ts`.
 - `panels/`: las hojas del menú (tortas, música, compartir y video). `Sheets` abre una a la vez. Las de controles, retos y ajustes solo son HTML.
@@ -140,6 +141,9 @@ El enlace lo pudo escribir cualquiera, así que `unpack` no confía en nada: tip
 
 `panels/film.ts` graba el lienzo y una copia del sonido (`audio.tap`) mientras corre la repetición, así que tarda lo mismo que el video. Durante la grabación el lienzo mide lo mismo que el video (720p o 1080p), sin importar la ventana. Si salieron pocos cuadros por segundo, la pantalla lo dice. El navegador entrega el MP4 en trozos, y `core/mp4.ts` lo rearma de una pieza sin volver a comprimir. Sale en MP4 donde el navegador puede y, si no, en WebM. `bestWindow` elige el tramo con más estallidos.
 
+El celular (`phone.ts`) graba durante el juego y no depende de la ventana. Dibuja la escena otra vez, 30 veces por segundo, con su propia lente y su propio `EffectComposer`; esa imagen se ve en su pantalla. Mientras graba, la copia por pedazos (`tiles`) al lienzo del juego y de ahí a uno del tamaño exacto del video, justo antes de que se pinte la vista del jugador: la tarjeta no puede pasar una imagen directo a otro lienzo. El sonido sale de `audio.mic`, que imita el micrófono.
+Lo que un shader mida en puntos (chispas, copos, focos) depende de la lente: va en `focus`, en `main.ts`, que se llama una vez por lente.
+
 ## Clima y agua
 
 `weather.ts` mueve `WIND`, dibuja la lluvia y moja el piso poco a poco. El mar y los charcos usan un mismo reflejo (`mirror.ts`), que dibuja la escena otra vez a media resolución. Solo se calcula si hay mar o si el piso está mojado, y únicamente en un plano a la vez.
@@ -156,7 +160,7 @@ La banda del pueblo también sale del código: `core/villancicos.ts` tiene las n
 
 ## Lo que se guarda
 
-`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden, los retos cumplidos, las seis tortas y los shows guardados y la calidad del video. La canción y los videos no se guardan. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
+`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden, los retos cumplidos, las seis tortas, los shows guardados, la calidad del video y cómo se sostiene el celular. La canción y los videos no se guardan. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
 
 ## Rendimiento
 

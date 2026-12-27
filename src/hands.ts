@@ -5,7 +5,7 @@ import { sparklerModel } from './items/models';
 import { C, mul, rnd } from './items/palette';
 import type { Show } from './items/show';
 
-const skin = new THREE.MeshStandardMaterial({ color: 0xa8714c, roughness: 0.75 });
+export const skin = new THREE.MeshStandardMaterial({ color: 0xa8714c, roughness: 0.75 });
 const sleeve = new THREE.MeshStandardMaterial({ color: 0x26364a, roughness: 0.95 });
 const plastic = new THREE.MeshStandardMaterial({ color: 0xc8231c, roughness: 0.3 });
 const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.3, metalness: 0.8 });
@@ -33,7 +33,7 @@ function fist(mirror: number) {
 }
 
 /** Antebrazo que se estira del codo, fijo junto al cuerpo, a la muñeca. */
-class Arm {
+export class Arm {
   readonly group = new THREE.Group();
   constructor(private elbow: THREE.Vector3) {
     const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.066, 0.86, 20), sleeve);

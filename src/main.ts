@@ -14,6 +14,7 @@ import { Game } from './game';
 import { Show } from './items/show';
 import { Relax } from './relax';
 import { Replay } from './replay';
+import { Phone } from './phone';
 import { Player } from './player';
 import { isTuya, Picker, TUYAS, type ItemType } from './core/catalog';
 import { readCake, STARTERS } from './core/cake';
@@ -23,7 +24,7 @@ import { readTorta } from './core/torta';
 import { autoCues, decodePlan, type Plan } from './core/plan';
 import { CakesPanel } from './panels/cakes';
 import { Sheets, type SheetId } from './panels/dom';
-import { Camcorder, FilmPanel, type Format } from './panels/film';
+import { Camcorder, canFilm, FilmPanel, type Format } from './panels/film';
 import { MusicPanel } from './panels/music';
 import { codeInAddress, readSaved, SharePanel } from './panels/share';
 import { Showtime } from './showtime';
@@ -100,6 +101,7 @@ function boot() {
   const replay = new Replay(scene, camera, show, game, crowd, player);
   const relax = new Relax(camera, show, player);
   const camcorder = new Camcorder();
+  const phone = new Phone(renderer, scene, camera);
   const film = new FilmPanel(() => (replay.take.ready ? replay.take.to - replay.take.from : 0));
   const showtime = new Showtime(game, audio);
   showtime.onEnd = () => ui.toast('Fin del show. V lo repite, M lo vuelve a armar');
@@ -180,6 +182,7 @@ function boot() {
   game.shots = readTorta(saved.shots);
   ui.nameTorta(game.shots);
   film.quality = saved.quality === 1080 ? 1080 : 720;
+  phone.wide = saved.wide === true;
   const shows = readSaved(saved.shows);
   ui.goals(goals);
   enter(saved.place in PLACES ? saved.place : 'calle');
@@ -193,7 +196,7 @@ function boot() {
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
         volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shots: game.shots, shows, quality: film.quality,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shots: game.shots, shows, quality: film.quality, wide: phone.wide,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
@@ -377,6 +380,46 @@ function boot() {
     else film.message('Se canceló el video. Puedes grabarlo otra vez.');
   };
 
+  // --- Celular ---
+  const PHONE_HELP = '<kbd>Clic</kbd> graba · <kbd>Rueda</kbd> acerca · <kbd>Clic derecho</kbd> gira · <kbd>G</kbd> guarda el celular';
+  /** Para la toma, si la hay, y guarda el video. */
+  const keep = async () => {
+    const wait = phone.stop();
+    if (!wait) return;
+    audio.play('beep', show.eye, { gain: 0.3, rate: 0.75, echo: 0 });
+    const { video, pace, quality } = await wait;
+    ui.kept(film.result(video, pace, quality));
+  };
+  /** Guarda el celular, y antes el video si estaba grabando. `now`: porque se deja de estar en los ojos del jugador. */
+  const pocket = (now = false) => {
+    if (!phone.out) return;
+    void keep();
+    phone.putAway(now);
+    game.filming = null;
+    ui.phone(false);
+  };
+  const pullOut = () => {
+    if (drone.flying) return ui.toast('Primero regresa el dron con P');
+    if (!canFilm()) return ui.toast('Este navegador no puede grabar video. Prueba con Chrome o Edge');
+    game.freeHand();
+    phone.quality = film.quality;
+    phone.take();
+    game.filming = PHONE_HELP;
+    ui.phone(true);
+  };
+  const shutter = () => {
+    if (phone.filming) return void keep();
+    phone.quality = film.quality;
+    phone.record();
+    audio.play('beep', show.eye, { gain: 0.3, echo: 0 });
+  };
+  const rotate = () => {
+    if (!phone.turn()) return ui.toast('Gíralo antes de grabar o al terminar');
+    applySettings();
+  };
+  phone.sound = () => audio.mic();
+  phone.onFull = () => void keep();
+
   let everLocked = false;
   const capture = async (retry = true) => {
     try {
@@ -412,6 +455,8 @@ function boot() {
   };
   const pause = () => {
     if (mode !== 'play') return;
+    // En pausa se detiene el sonido: la toma se cierra aquí para no perderla.
+    void keep();
     mode = 'pause';
     player.releaseKeys();
     game.hold(false);
@@ -424,6 +469,7 @@ function boot() {
     player.releaseKeys();
     game.hold(false);
     game.release();
+    pocket(true);
     land();
     mode = 'replay';
     replay.start();
@@ -454,6 +500,7 @@ function boot() {
     player.releaseKeys();
     game.hold(false);
     game.release();
+    pocket(true);
     land();
     showtime.stop();
     game.tools.visible = camera.visible = false;
@@ -538,6 +585,7 @@ function boot() {
     else if (e.code === 'KeyP') {
       if (drone.flying) land();
       else {
+        pocket(true);
         game.release();
         game.hands.dropSparkler();
         player.releaseKeys();
@@ -553,7 +601,8 @@ function boot() {
     else if (e.code === 'KeyF') { if (drone.flying) game.place(); else game.grab(); }
     else if (e.code === 'KeyQ') game.link();
     else if (e.code === 'KeyV') watch();
-    else if (e.code === 'KeyH' && !drone.flying) {
+    else if (e.code === 'KeyG') { if (phone.out) pocket(); else pullOut(); }
+    else if (e.code === 'KeyH' && !drone.flying && !phone.out) {
       stow(!game.stowed);
       ui.toast(game.stowed ? 'Vista libre. Con H vuelves a sacar la pirotecnia' : 'Listo para colocar');
     }
@@ -562,7 +611,7 @@ function boot() {
     else if (e.code === 'KeyM') openSheet('music');
     else if (e.code === 'KeyT') ui.toggleGoals();
     else if (e.code === 'KeyC') {
-      if ((game.stowed && !drone.flying) || !game.resize(e.shiftKey ? -1 : 1)) return;
+      if (phone.out || (game.stowed && !drone.flying) || !game.resize(e.shiftKey ? -1 : 1)) return;
       ui.nameBomb(game.caliber);
       ui.nameRack(game.rack);
       ui.nameTorta(game.shots);
@@ -574,6 +623,8 @@ function boot() {
       game.clear();
       crowd.hush();
     }
+    // Con el celular en la mano no se elige pirotecnia: una tecla de más echaría a perder la toma.
+    else if (phone.out && /^(Tab|Digit\d|Numpad\d)$/.test(e.code)) return;
     else if (e.code === 'Tab') {
       stow(false);
       pick(picker.turn(e.shiftKey ? -1 : 1));
@@ -593,20 +644,22 @@ function boot() {
   });
   addEventListener('wheel', (e) => {
     // Guardada no se ve qué se elige, y la rueda se mueve sin querer.
+    if (mode === 'play' && phone.out) return phone.turnZoom(-Math.sign(e.deltaY));
     if (mode === 'play' && e.deltaY && (!game.stowed || drone.flying)) pick(picker.step(Math.sign(e.deltaY)));
   }, { passive: true });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  const tap = () => { if (phone.out) shutter(); else game.place(); };
   canvas.addEventListener('mousedown', (e) => {
     if (mode === 'replay') return replay.next();
     if (mode === 'relax') return rise();
     if (mode !== 'play') return;
-    if (e.button === 2) return game.link();
+    if (e.button === 2) return phone.out ? rotate() : game.link();
     if (e.button !== 0) return;
     if (drag) down = { x: e.clientX, y: e.clientY, moved: false };
-    else game.place();
+    else tap();
   });
   addEventListener('mouseup', (e) => {
-    if (drag && e.button === 0 && down && !down.moved && mode === 'play') game.place();
+    if (drag && e.button === 0 && down && !down.moved && mode === 'play') tap();
     down = null;
   });
   addEventListener('mousemove', (e) => {
@@ -624,6 +677,29 @@ function boot() {
   let reminders = 3;
   const forward = new THREE.Vector3();
   const up = new THREE.Vector3();
+  /** Lo que se calcula en puntos de la imagen depende de con qué lente se dibuja y de qué tamaño. */
+  const focus = (eye: THREE.PerspectiveCamera, w: number, h: number, now: number) => {
+    const scale = (eye.projectionMatrix.elements[5] * h) / 2;
+    place.update(now, scale);
+    weather.focus(scale);
+    sparks.update(now, eye, w, h);
+  };
+  /** Lo que ve el celular; se dibuja antes que la vista del jugador, que lo lleva en su pantalla. */
+  const shoot = (dt: number) => {
+    const { w, h } = phone.aim(), { lens } = phone, tools = game.tools.visible, unmute = crowd.mute();
+    game.tools.visible = false;
+    focus(lens, w, h, show.now);
+    // Al reflejo del jugador le faltarían las orillas de una lente tan abierta.
+    if (lens.fov > camera.fov && weather.reflecting) {
+      camera.visible = false;
+      weather.reflect(renderer, scene, lens);
+      camera.visible = true;
+    }
+    phone.shoot(dt);
+    unmute();
+    game.tools.visible = tools;
+    focus(camera, renderer.domElement.width, renderer.domElement.height, show.now);
+  };
   /** Cielo, clima, luces y chispas en el instante `now`, que en la repetición no es el del juego. */
   const scenery = (dt: number, now: number) => {
     camera.updateMatrixWorld();
@@ -640,10 +716,8 @@ function boot() {
     sky.uniforms.uGlow.value.copy(lights.skyGlow);
     sky.uniforms.uGlowDir.value.copy(lights.skyDir);
     daylight.update(weather.snow, lights.skyGlow);
-    const h = renderer.domElement.height;
-    place.update(now, (camera.projectionMatrix.elements[5] * h) / 2);
     smoke.update(now);
-    sparks.update(now, camera, renderer.domElement.width, h);
+    focus(camera, renderer.domElement.width, renderer.domElement.height, now);
   };
   /** Un paso del juego; con `draw` en false solo avanza, para alcanzar a la música sin pintar de más. */
   const frame = (dt: number, draw = true) => {
@@ -693,11 +767,17 @@ function boot() {
         smoke.emit({ p: { x, y: show.body.y + 0.4 + Math.random() * 1.2, z }, v: { x: 0, y: 0, z: 0 }, birth: show.now, life: 14, size: 3.4, grow: 0.12, alpha: 0.13, gravity: 0, drag: 0.4 });
       }
       scenery(dt, show.now);
+      if (mode === 'play') {
+        phone.update(dt, lights.glare);
+        // Al empezar la toma la ayuda se quita: solo estorbaría para ver.
+        if (phone.out) game.filming = !phone.filming ? PHONE_HELP : phone.seconds < 5 ? '<kbd>Clic</kbd> termina y guarda el video' : '';
+      }
       // Lo que ya ardía al sentarse termina de grabarse; el show sin fin no se graba.
       if (mode === 'relax') replay.record(game.burning);
       if (mode === 'play' && replay.record(game.burning || newYear.celebrating || showtime.running) && reminders-- > 0) ui.toast('Pulsa V para ver la repetición de tu show y guardarla en video');
     }
     if (!draw) return;
+    if (mode === 'play' && phone.due) shoot(dt);
     weather.reflect(renderer, scene, camera);
     composer.render(dt);
     if (camcorder.running) camcorder.tick();
@@ -722,7 +802,7 @@ function boot() {
 
   if (import.meta.env.DEV) {
     void import('./dev').then((m) => m.installDev({
-      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, relax, showtime, sheets, camcorder, picker, place: () => place, quality: () => STEPS[step],
+      THREE, renderer, scene, camera, show, game, crowd, player, frame, enter, weather, newYear, goals, drone, daylight, replay, relax, showtime, sheets, camcorder, phone, film, picker, place: () => place, quality: () => STEPS[step],
       setMode: (m2: typeof mode) => { mode = m2; ui.showMenu(m2 !== 'play', false); },
     }));
   }

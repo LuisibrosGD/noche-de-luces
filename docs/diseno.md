@@ -59,6 +59,7 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - Lo unido con mecha a otro no necesita horario: se enciende con la mecha.
 - Un show se guarda en el navegador o se manda por enlace. Quien lo abre lo ve encenderse solo. La canción no viaja en el enlace.
 - El video de la repetición sale vertical u horizontal, con sonido: lo mejor en 30 o 60 segundos, o completo. Se descarga solo al terminar. En 720p o en 1080p.
+- El jugador saca un celular con G y graba lo que ve, sin salir del juego: clic empieza y termina, la rueda acerca de 0.5× a 5× y con clic derecho se gira. Al terminar, el video se descarga solo y su miniatura queda en la pantalla del celular. Se ve y se oye como de celular: pulso, grano, luz que se ajusta con los estallidos y graves recortados. En el video no salen el celular, las ayudas ni los globos de diálogo; la mano que enciende, sí. Si se abre el menú, se guarda lo grabado hasta ahí. Una toma dura diez minutos como máximo. Con el celular en la mano no se coloca pirotecnia, pero sí se encienden mechas.
 - El Año Nuevo sigue el reloj real: campanadas, abrazos y todo el barrio lanzando. También se puede adelantar.
 - Hay 12 retos opcionales; no dan ni quitan nada.
 - Muy cerca de un estallido tiembla la pantalla y zumban los oídos, sin daño.
@@ -66,7 +67,7 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 **Menú:** a la vista solo queda lo que se usa cada vez: empezar, modo relajado, lugar, hora y clima. Lo demás va a un clic, en su propia pantalla.
 Al agregar algo, búscale lugar en una de ellas antes que en el menú.
 
-**Fuera de esta versión:** celular, multijugador, puntaje.
+**Fuera de esta versión:** jugar en celular, multijugador, puntaje.
 
 **Enfoques considerados**
 - Three.js (elegido): se abre con doble clic y se comparte fácil; menos realista que un motor grande.

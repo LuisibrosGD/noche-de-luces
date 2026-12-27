@@ -45,6 +45,7 @@ Antes de dar algo por terminado: `npm test`, `npm run build` y verlo en el naveg
 - **La repetición mueve los objetos originales** y los regresa con `stash`. Lo que cambie la escena fuera de `game.world`, `crowd.group`, chispas, humo, luces y audio no se graba. Las ayudas que solo ve el jugador van en `game.tools`.
 - **El show con música va con `audio.songTime`**, no con `show.now`. Un artículo nuevo que tarde en lucir necesita su `LEAD` en `core/conductor.ts`.
 - **Los nombres internos de tortas, artículos y lugares viajan en los enlaces y en lo guardado**: cambiarlos rompe los shows ya compartidos. Si cambia el formato de `pack`, sube su número de versión y sigue leyendo el anterior.
+- **La escena se dibuja con dos lentes cuando el celular está en la mano**: un uniform que dependa de la cámara o del tamaño en puntos se pone en `focus` (`main.ts`), no una sola vez por cuadro.
 - **El MP4 que graba el navegador no se entrega tal cual**: viene en trozos y su cabecera solo dice lo que dura el primero, así que celulares y TikTok muestran 3 segundos. Pasa por `wholeMp4`.
 - **Todo lo que llega por enlace pasa por `unpack` o `readCake`** y se muestra con `textContent`.
 - **El agua no siempre está en `y = 0`**: en la bahía está en `obstacles.waterline`, y el piso cambia de altura. Para saber dónde cae algo se usa `place.height(x, z)`.

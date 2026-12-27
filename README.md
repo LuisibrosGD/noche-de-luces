@@ -21,6 +21,7 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 | X, R | Quitar uno, limpiar todo |
 | P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas lo que se puede aventar |
 | V | Ver la repetición de tu show; clic cambia de cámara y G la guarda en video |
+| G | Sacar el celular: clic graba y al parar guarda el video, la rueda acerca, clic derecho lo gira |
 | C | Cambiar los tiros de la torta, las pulgadas de la bomba o los tubos de la batería |
 | Z | Modo relajado: te sientas y el show sigue solo |
 | B | Armar tus tortas |
@@ -42,6 +43,7 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 - Show con música: eliges una canción tuya y en qué segundo luce cada cosa, o dejas que se acomode sola.
 - Guarda tu show o mándalo por enlace para que otra persona lo vea.
 - Video de tu show, vertical u horizontal, para mandarlo por WhatsApp o subirlo a TikTok.
+- Un celular para grabar tú mismo el show mientras juegas, con zoom, pulso de mano y sonido de celular.
 - Atardecer, noche o madrugada con neblina.
 - Clima despejado, con viento, con llovizna o con nieve que cuaja en techos y calles y guarda las huellas.
 - Repetición de tu show desde cinco cámaras.

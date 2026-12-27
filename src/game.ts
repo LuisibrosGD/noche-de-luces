@@ -62,6 +62,8 @@ export class Game {
   remote = false;
   /** La pirotecnia está guardada: no se coloca ni se avienta y la vista queda libre, pero lo ya puesto se puede encender. */
   stowed = false;
+  /** Con el celular en la mano no se coloca ni se avienta; dice qué ayuda mostrar, o null si está guardado. */
+  filming: string | null = null;
   /** Velocidad del dron, que hereda lo que se suelta. */
   momentum: () => { x: number; y: number; z: number } = () => ({ x: 0, y: 0, z: 0 });
   /** Vecino que el jugador tiene enfrente, y cómo saludarlo. */
@@ -214,6 +216,7 @@ export class Game {
   /** Enciende en la mano; la mecha ya corre. */
   grab() {
     if (this.carried || this.remote) return;
+    if (this.filming !== null) return this.hud.toast('Tienes el celular en la mano: guárdalo con G');
     if (this.stowed) return this.hud.toast('La pirotecnia está guardada: sácala con H');
     if (!THROWABLE.includes(this.selected)) return this.hud.toast('Ese no se avienta. Prueba con la paloma o la rata blanca');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
@@ -226,6 +229,13 @@ export class Game {
     this.started();
     this.show.audio.play('click', this.show.eye, { gain: 0.5 });
     this.carried = item;
+  }
+
+  /** Deja libre la mano izquierda y las uniones a medias, para sostener el celular. */
+  freeHand() {
+    this.release();
+    this.hands.dropSparkler();
+    this.linkFrom = null;
   }
 
   release() {
@@ -343,6 +353,7 @@ export class Game {
   }
 
   link() {
+    if (this.filming !== null) return;
     const t = this.target;
     if (!this.linkFrom) {
       if (t) this.linkFrom = t;
@@ -497,7 +508,7 @@ export class Game {
     }
 
     for (const [t, g] of this.ghosts) {
-      g.visible = t === this.selected && t !== 'bengala' && !this.stowed && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
+      g.visible = t === this.selected && t !== 'bengala' && !this.stowed && this.filming === null && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
       if (!g.visible) continue;
       g.position.copy(this.spot!.p);
       g.rotation.y = this.player.yaw;
@@ -577,6 +588,7 @@ export class Game {
         ? `${key('Clic derecho')} une las mechas`
         : `Camina hasta otro artículo y ${key('Clic derecho')} · suelta la mecha con ${key('Clic derecho')} al vacío`);
     }
+    if (this.filming !== null) return this.hud.hint(t ? `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : 'encender'}` : this.filming, this.held / HOLD);
     if (t) {
       return this.hud.hint(
         `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake || t.caliber || t.shots || t.rack !== null ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,

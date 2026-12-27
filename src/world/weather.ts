@@ -149,8 +149,13 @@ export class Weather {
 
   resize(w: number, h: number) {
     this.mirror.resize(w, h);
-    this.flakes.material.uniforms.uScale.value = h * 0.69;
   }
+
+  /** Cuántos puntos mide un metro visto a un metro: depende de la lente con que se dibuja. */
+  focus(scale: number) { this.flakes.material.uniforms.uScale.value = scale; }
+
+  /** Hay agua a la vista que refleja. */
+  get reflecting() { return !!this.sea?.mesh.visible || this.puddles.mesh.visible; }
 
   update(dt: number, now: number, eye: THREE.Vector3, glow: THREE.Color) {
     const k = 1 - Math.exp(-dt * 0.7);
@@ -189,8 +194,8 @@ export class Weather {
 
   /** Dibuja el reflejo si hay agua que lo necesite. */
   reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    if (!this.reflecting) return;
     const sea = !!this.sea?.mesh.visible;
-    if (!sea && !this.puddles.mesh.visible) return;
     this.mirror.render(renderer, scene, camera, sea ? this.sea!.mesh.position.y : 0, [this.group]);
   }
 }

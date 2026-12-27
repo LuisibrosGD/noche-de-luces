@@ -17,8 +17,8 @@ import { createPerson } from './world/people';
 const LIMIT = 120e6;
 /** Chispas y humo que ya andaban en el aire cuando empieza la toma. */
 const LEAD = 4;
-/** Pasos y clics del jugador: vistos desde fuera solo confunden. */
-const PRIVATE = new Set(['step', 'crunch', 'click']);
+/** Pasos, clics y celular del jugador: vistos desde fuera solo confunden. */
+const PRIVATE = new Set(['step', 'crunch', 'click', 'beep']);
 
 interface Scene { eye: number[]; body: number[]; stage: Vec; sky: Vec | null; moods: number[]; /** Segundo en que va la canción. */ song: number | null }
 

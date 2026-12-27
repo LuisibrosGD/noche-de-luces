@@ -429,7 +429,7 @@ export class Crowd {
     for (const a of this.herd) yield [a, { x: a.pos.x, z: a.pos.z, size: a.kind === 'gallina' ? 0.22 : 0.62 }];
   }
 
-  /** Esconde los globos de diálogo durante la repetición y devuelve con qué regresarlos. */
+  /** Esconde los globos de diálogo, que ninguna cámara vería, y devuelve con qué regresarlos. */
   mute() {
     const on = this.shouts.filter((s) => s.sprite.visible);
     for (const s of on) s.sprite.visible = false;

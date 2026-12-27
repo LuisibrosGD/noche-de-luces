@@ -18,6 +18,9 @@ const typeFor = (q: Quality) => typeof MediaRecorder === 'undefined' ? undefined
   ...['4D40', '42E0'].map((p) => `video/mp4;codecs=avc1.${p}${CODING[q].level},mp4a.40.2`), 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm',
 ].find((t) => MediaRecorder.isTypeSupported(t));
 
+/** Este navegador puede grabar. */
+export const canFilm = () => !!typeFor(720) && 'captureStream' in HTMLCanvasElement.prototype;
+
 /** Graba lo que se dibuja en el lienzo junto con el sonido. */
 export class Camcorder {
   private rec: MediaRecorder | null = null;
@@ -82,7 +85,7 @@ export class FilmPanel {
   set quality(q: Quality) { document.querySelector<HTMLInputElement>(`input[name="film-quality"][value="${q}"]`)!.checked = true; }
 
   enter() {
-    const long = Math.round(this.available()), able = !!typeFor(720) && 'captureStream' in HTMLCanvasElement.prototype;
+    const long = Math.round(this.available()), able = canFilm();
     el('film-body').hidden = !long || !able;
     el('film-note').textContent = !able ? 'Este navegador no puede grabar video. Prueba con Chrome o Edge.'
       : !long ? 'Todavía no hay nada que grabar: enciende algo y vuelve aquí.'
@@ -98,12 +101,12 @@ export class FilmPanel {
 
   message(text: string) { el('film-note').textContent = text; }
 
-  /** `pace` son los cuadros por segundo que alcanzó a dibujar. */
+  /** Descarga el video y lo deja a la vista en esta hoja. `pace` son los cuadros por segundo que alcanzó a dibujar. Devuelve su nombre. */
   result(video: Blob, pace: number, quality: Quality) {
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(video);
     const mp4 = video.type === 'video/mp4', d = new Date(), two = (n: number) => String(n).padStart(2, '0');
-    const name = `noche-de-luces-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.${mp4 ? 'mp4' : 'webm'}`;
+    const name = `noche-de-luces-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${mp4 ? 'mp4' : 'webm'}`;
     el('film-result').hidden = false;
     el<HTMLVideoElement>('film-video').src = this.url;
     const a = el<HTMLAnchorElement>('film-save');
@@ -116,5 +119,6 @@ export class FilmPanel {
     const file = new File([video], name, { type: video.type }), b = el('film-share');
     b.hidden = !navigator.canShare?.({ files: [file] });
     b.onclick = () => void navigator.share({ files: [file] }).catch(() => {});
+    return name;
   }
 }

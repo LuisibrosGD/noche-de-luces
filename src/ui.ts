@@ -85,7 +85,7 @@ export class Ui implements Hud, Billboard {
   constructor() {
     const slot = (t: ItemType, i: number) =>
       `<div class="slot${THROWABLE.includes(t) ? ' light' : ''}" data-t="${t}"><b>${i + 1}</b>${LOOK[t][1]}<span>${LOOK[t][0]}</span></div>`;
-    el('bar').innerHTML = `<div class="tabs"><kbd>Tab</kbd>${GROUP_IDS.map((g) => `<span data-g="${g}">${GROUP_NAMES[g]}</span>`).join('')}<kbd>H</kbd><em>Guardar</em></div>`
+    el('bar').innerHTML = `<div class="tabs"><kbd>Tab</kbd>${GROUP_IDS.map((g) => `<span data-g="${g}">${GROUP_NAMES[g]}</span>`).join('')}<em><kbd>H</kbd>Guardar</em><em><kbd>G</kbd>Celular</em></div>`
       + GROUP_IDS.map((g) => `<div class="group" data-g="${g}">${GROUPS[g].map(slot).join('')}</div>`).join('');
   }
 
@@ -160,6 +160,15 @@ export class Ui implements Hud, Billboard {
 
   /** Con la pirotecnia guardada no se ve la barra. */
   stow(on: boolean) { el('bar').classList.toggle('stowed', on); }
+
+  /** Con el celular en la mano solo queda su pantalla. */
+  phone(on: boolean) { document.body.classList.toggle('filming', on); }
+
+  /** Avisa que el video ya está guardado, aunque el menú esté abierto. */
+  kept(name: string) {
+    this.toast(`Video guardado en tus descargas: ${name}`);
+    if (!el('menu').hidden) el('lead').textContent = `Tu video se guardó en tus descargas: ${name}`;
+  }
 
   toggleGoals() { el('goals').hidden = !el('goals').hidden; }
 

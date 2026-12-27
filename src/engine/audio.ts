@@ -5,7 +5,7 @@ import { renderBand } from './band';
 import { decodeTakes, ENDLESS, RECORDED, trimmed, type Recorded } from './takes';
 
 type Made =
-  | 'crickets' | 'step' | 'crunch' | 'click' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
+  | 'crickets' | 'step' | 'crunch' | 'click' | 'beep' | 'bark' | 'ooh' | 'cheer' | 'gasp' | 'clap'
   | 'moo' | 'neigh' | 'cluck' | 'murmur' | 'roar' | 'clank' | 'bell' | 'splash' | 'rain' | 'wind' | 'sea' | 'traffic';
 /** Música que se calcula la primera vez que hace falta: dura casi un minuto y haría lento el arranque. */
 type Scored = `banda-${CarolName}`;
@@ -208,6 +208,10 @@ function recipes(rate: number): Record<Made, [number, () => Synth]> {
         const x = hi(noise() * e, 3800);
         return (x - lp(x, 420)) * 1.6 * press;
       };
+    }],
+    beep: [0.17, () => {
+      const s = tone();
+      return (t) => s(t < 0.075 ? 1050 : 1400) * 0.5 * Math.min(1, t * 300) * Math.min(1, (0.17 - t) * 60);
     }],
     click: [0.08, () => (t) => noise() * (Math.exp(-t * 260) + 0.6 * Math.exp(-Math.abs(t - 0.035) * 500)) * 0.7],
   };
@@ -465,6 +469,22 @@ export class Audio {
     const out = this.ctx.createMediaStreamDestination();
     this.limit.connect(out);
     return { stream: out.stream, stop: () => this.limit.disconnect(out) };
+  }
+
+  /** Lo mismo, como lo oye un celular: sin lo más grave, y con la ganancia que baja en cada trueno y sube en el silencio. */
+  mic(): { stream: MediaStream; stop: () => void } | null {
+    if (!this.ctx) return null;
+    const out = this.ctx.createMediaStreamDestination(), cut = this.ctx.createBiquadFilter(), auto = this.ctx.createDynamicsCompressor(), trim = this.ctx.createGain();
+    cut.type = 'highpass';
+    cut.frequency.value = 85;
+    auto.threshold.value = -22;
+    auto.ratio.value = 5;
+    auto.attack.value = 0.004;
+    auto.release.value = 0.45;
+    // El compresor sube todo por su cuenta: sin esto, los truenos saturan.
+    trim.gain.value = 0.68;
+    this.limit.connect(cut).connect(auto).connect(trim).connect(out);
+    return { stream: out.stream, stop: () => { this.limit.disconnect(cut); trim.disconnect(); } };
   }
 
   setVolume(v: number) {
