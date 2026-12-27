@@ -2,7 +2,7 @@
 export const GROUPS = {
   suelo: ['volcan', 'trompo', 'cascada', 'puente', 'tapete', 'humo', 'bote'],
   aire: ['cohete', 'paracaidas', 'silbador', 'candela', 'torta', 'cantoya'],
-  mano: ['petardo', 'bengala', 'paloma', 'buscapies'],
+  mano: ['petardo', 'bengala', 'paloma', 'buscapies', 'varita', 'bazuca'],
   especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'matrioska', 'bateria', 'drones'],
   peru: ['llorona', 'avellanas', 'abejitas', 'rata', 'mamarata', 'chapana', 'camaretazos', 'castillon', 'pavoreal'],
   tuyas: ['tuya1', 'tuya2', 'tuya3', 'tuya4', 'tuya5', 'tuya6'],
@@ -13,6 +13,11 @@ export type ItemType = (typeof GROUPS)[GroupId][number];
 
 export const GROUP_IDS = Object.keys(GROUPS) as GroupId[];
 export const TYPES: readonly ItemType[] = GROUP_IDS.flatMap((g) => [...GROUPS[g]]);
+
+/** Lo que dispara mientras se sostiene: nunca se coloca en el suelo. */
+export const HANDHELD: readonly ItemType[] = ['varita', 'bazuca'];
+/** Solo existe en la mano, así que no puede ser parte de un show armado. */
+export const handOnly = (t: ItemType) => t === 'bengala' || HANDHELD.includes(t);
 
 /** Las tortas que arma el jugador. */
 export type TuyaId = (typeof GROUPS)['tuyas'][number];

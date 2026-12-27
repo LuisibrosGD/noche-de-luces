@@ -46,6 +46,7 @@ export class Show {
   /** Avisos para quien mira: un estallido en el cielo y un tronido cualquiera. */
   readonly onSky: ((p: Vec, scale: number) => void)[] = [];
   readonly onNoise: ((p: Vec, power: number) => void)[] = [];
+  readonly onGust: ((p: Vec, reach: number) => void)[] = [];
   /** Una piñata soltó sus dulces. */
   onCandy: (p: Vec) => void = () => {};
   /** Un bote cayó tras subir `height` metros. */
@@ -94,6 +95,15 @@ export class Show {
     const e = blastEffect(d, power);
     if (e.shake < 0.01) return;
     this.timeline.at(this.now + soundDelay(d), () => this.onBlast(e.shake, e.ringing));
+  }
+
+  /** El empujón de algo que despega: quien esté a menos de `reach` metros puede salir volando. */
+  gust(p: Vec, reach: number) { this.onGust.forEach((f) => f(p, reach)); }
+
+  /** Golpe de algo que dispara en las manos: se siente y lo oyen los demás, pero no deja zumbando los oídos. */
+  jolt(p: Vec, power: number, shake: number) {
+    this.onNoise.forEach((f) => f(p, power));
+    this.onBlast(shake, 0);
   }
 
   puffs(p: Vec, n: number, o: { spread: number; speed: number; size: number; grow: number; alpha: number; life: number; tint?: number }) {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Vec } from './core/ballistics';
 import { cast, linesOf, Patience, type Character, type Moment } from './core/characters';
-import { alarmed, pushAway, reactionTo, type Threat } from './core/crowdRules';
+import { alarmed, FALL, fallers, hurls, knocks, pushAway, reactionTo, sprawl, tossed, type Threat, type Toss } from './core/crowdRules';
+import { fling } from './fling';
 import { soundDelay } from './core/hearing';
 import { seeded } from './core/random';
 import type { LoopHandle } from './engine/audio';
@@ -16,6 +17,7 @@ import type { Place, PlaceId } from './world/place';
 
 const GREET = ['¡Feliz Año!', '¡Salud!', '¡Un abrazo!', '¡Año nuevo!'];
 const DRONE = ['¡Un dron, un dron!', '¡Mírenlo, allá va!', '¡Aquí abajo, saluda!'];
+const FLEW = ['¡Qué vuelazo!', '¡Jajaja! ¿Estás bien?', '¡Ya voló, ya voló!', '¡Otra vez, otra vez!', '¡Te dije que te hicieras para allá!'];
 /** Lo que prenden los vecinos; lo repetido sale más. */
 const THEIRS: ItemType[] = ['volcan', 'volcan', 'cohete', 'cohete', 'cohete', 'candela', 'trompo', 'cantoya', 'petardo', 'torta', 'bomba', 'paracaidas', 'paracaidas', 'silbador', 'humo', 'llorona', 'abejitas', 'avellanas'];
 const SPARKLER = 24;
@@ -32,6 +34,10 @@ class Neighbor {
   /** Cuándo pegó el último brinco del susto. */
   leapt = -9;
   fright = 0;
+  /** Cuándo se cayó del susto. */
+  fell = -9;
+  /** El vuelo que le dio un tronido: desde dónde y cuándo salió. */
+  private flight: (Toss & { from: Vec; at: number }) | null = null;
   private yaw = 0;
   private pitch = 0;
   private stride = 0;
@@ -74,6 +80,23 @@ class Neighbor {
 
   get pos() { return this.fig.root.position; }
 
+  get flying() { return !!this.flight; }
+
+  /** Sale volando; cae sentado al terminar. */
+  hurl(t: Toss, now: number) {
+    this.flight = { ...t, from: { x: this.pos.x, y: this.pos.y, z: this.pos.z }, at: now };
+    this.fell = now + t.time - FALL.down;
+    this.scolding = this.waving = this.filming = this.cheer = 0;
+    this.stroll = null;
+  }
+
+  /** Cancela la caída y el vuelo, al cambiar de lugar. */
+  steady() {
+    if (this.flight) this.pos.set(this.x0, 0.15, this.z0);
+    this.flight = null;
+    this.fell = -9;
+  }
+
   watch(p: Vec, until: number) { this.look = { x: p.x, y: p.y, z: p.z, until }; }
 
   /** `me` es donde está parado el jugador y `eye`, a dónde mirarlo: puede ser el dron. */
@@ -91,7 +114,12 @@ class Neighbor {
     let vx = 0, vz = 0;
     let kneel = 0;
     if (this.errand && now > this.errand.until) this.errand = null;
-    if (danger > 0.02) {
+    const since = now - this.fell, flat = sprawl(since), grounded = since < FALL.over;
+    // Con algo encendido encima no se queda sentado: se para de inmediato.
+    if (danger > 0.02 && since > FALL.down + 0.4 && since < FALL.rise) this.fell = now - FALL.rise;
+    if (grounded) {
+      // En el piso no camina a ningún lado.
+    } else if (danger > 0.02) {
       const s = (this.fright > 0 ? 3.6 : 2.4) / danger;
       vx = push.x * s;
       vz = push.z * s;
@@ -142,12 +170,17 @@ class Neighbor {
       !street.solids.some((b) => x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25);
     const from = { x: p.x, z: p.z };
     if (free(p.x + vx * dt, p.z)) p.x += vx * dt;
-    else if (danger > 0.02) vz = (Math.sign(vz) || (this.phase > 5 ? 1 : -1)) * 2.4; // contra la pared, escapa de lado
+    else if (danger > 0.02 && !grounded) vz = (Math.sign(vz) || (this.phase > 5 ? 1 : -1)) * 2.4; // contra la pared, escapa de lado
     if (free(p.x, p.z + vz * dt)) p.z += vz * dt;
     const moved = Math.hypot(p.x - from.x, p.z - from.z) / Math.max(dt, 1e-4);
     this.speed += (moved - this.speed) * ease(10);
     const ground = street.height(p.x, p.z);
-    p.y += (ground - p.y) * ease(12);
+    const { flight } = this, air = flight ? (now - flight.at) / flight.time : 0;
+    if (flight) {
+      const q = tossed(flight.from, flight, Math.min(now - flight.at, flight.time));
+      p.set(q.x, Math.max(q.y, ground), q.z);
+      if (air >= 1) this.flight = null;
+    } else p.y += (ground - p.y) * ease(12);
 
     // Mirada: al estallido más reciente o, si no hay, al jugador.
     if (this.look && now > this.look.until) this.look = null;
@@ -157,8 +190,9 @@ class Neighbor {
     const at = this.hug ? { x: this.hug.pos.x, y: 1.45, z: this.hug.pos.z } : this.scolding > now || this.waving > now ? { x: me.x, y: me.y + 1.5, z: me.z } : this.look ?? fire ?? { x: eye.x, y: eye.y, z: eye.z };
     const dx = at.x - p.x, dz = at.z - p.z;
     const walking = this.speed > 0.5;
-    const facing = walking ? Math.atan2(vx, vz) : Math.atan2(dx, dz);
-    this.yaw += wrap(facing - this.yaw) * ease(walking ? 9 : 4);
+    // Sale de espaldas, viendo lo que lo aventó.
+    const facing = flight ? Math.atan2(-flight.v.x, -flight.v.z) : walking ? Math.atan2(vx, vz) : Math.atan2(dx, dz);
+    this.yaw += wrap(facing - this.yaw) * ease(flight ? 14 : walking ? 9 : 4);
     const wantPitch = walking ? 0 : Math.max(-1.05, Math.min(0.3, -Math.atan2(at.y - eyes - p.y, Math.hypot(dx, dz))));
     this.pitch += (wantPitch - this.pitch) * ease(5);
 
@@ -170,10 +204,10 @@ class Neighbor {
 
     // La miedosa se tapa los oídos desde que ve una mecha encendida.
     const wary = temper === 'miedo' && !walking && threats.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < t.r * 1.8);
-    const scared = this.fright > 0 || wary ? 1 : 0;
+    const startled = this.fright > 0 || wary, scared = startled && !grounded ? 1 : 0;
     const hug = this.hug && !walking && !scared ? 1 : 0;
     const wave_ = this.sparkler > now && !scared && !kneel ? 1 : 0;
-    const calm = !scared && !walking && !hug && !kneel;
+    const calm = !scared && !walking && !hug && !kneel && !grounded;
     const scold = calm && this.scolding > now && this.arrived ? 1 : 0;
     const film = calm && !scold && this.filming > now ? 1 : 0;
     const greet = calm && !scold && !film && !wave_ && this.waving > now ? 1 : 0;
@@ -182,7 +216,9 @@ class Neighbor {
     this.pose.forEach((v, i) => { this.pose[i] = v + (want[i] - v) * ease(scared ? 14 : 7); });
     const [up, ears, clap, arms_, low, lit, nag, tape, hi] = this.pose;
     if (this.phone) this.phone.visible = tape > 0.3;
-    const idle = Math.max(0, 1 - up - ears - clap - arms_ - low);
+    const idle = Math.max(0, 1 - up - ears - clap - arms_ - low) * (1 - flat);
+    // Manotea mientras cae y luego apoya las manos atrás.
+    const flail = flight ? Math.min(1, air * 6) : since > 0 && since < 0.75 ? Math.sin((since / 0.75) * Math.PI) : 0, prop = flat * (1 - flail);
     const beat = Math.sin(now * 17 + this.phase);
     const wave = Math.sin(now * 7 + this.phase);
     // La mano de la bengala dibuja círculos en el aire.
@@ -195,27 +231,45 @@ class Neighbor {
       const walk = Math.sin(this.stride + (a.side > 0 ? 0 : Math.PI)) * 0.7 * swing;
       a.shoulder.rotation.set(
         (walk + Math.sin(now * 1.1 + this.phase) * 0.04) * rest - 2.75 * up - 2.1 * ears - 1.05 * clap - 1.35 * arms_ - 0.75 * low + wand * (-1.75 + 0.3 * Math.sin(loop))
-          - 1.15 * nag * right + 0.25 * nag * (1 - right) + (-1.5 + this.pitch * 0.9) * tape * right,
+          - 1.15 * nag * right + 0.25 * nag * (1 - right) + (-1.5 + this.pitch * 0.9) * tape * right
+          + 0.85 * prop - (2.3 + 0.5 * Math.sin(now * 24)) * flail,
         a.side * (-0.35 * clap - 0.5 * arms_ - 0.25 * tape * right),
         a.side * (0.1 * rest + (0.35 + 0.16 * wave) * up + 0.14 * ears) - a.side * (0.16 + 0.13 * beat) * clap + wand * (0.25 + 0.3 * Math.cos(loop))
-          + 0.85 * nag * (1 - right) * a.side + hi * right * (2.35 + 0.22 * Math.sin(now * 9)),
+          + 0.85 * nag * (1 - right) * a.side + hi * right * (2.35 + 0.22 * Math.sin(now * 9))
+          + a.side * (0.22 * prop + 0.55 * flail),
       );
-      a.elbow.rotation.set((-0.22 - 0.5 * swing) * rest - 0.3 * up - 2.15 * ears - 0.75 * clap - 0.45 * arms_ - 0.3 * low - 1.2 * nag * right - 0.25 * tape * right,
+      a.elbow.rotation.set((-0.22 - 0.5 * swing) * rest - 0.3 * up - 2.15 * ears - 0.75 * clap - 0.45 * arms_ - 0.3 * low - 1.2 * nag * right - 0.25 * tape * right - 0.12 * prop - 0.5 * flail,
         0,
         -a.side * 1.75 * nag * (1 - right) + 0.28 * wag * nag * right + 0.35 * hi * right * Math.sin(now * 9),
       );
     }
     const leap = Math.min(1, Math.max(0, (now - this.leapt) / 0.55));
-    const hop = (happy && this.kid ? Math.abs(Math.sin(now * 6 + this.phase)) * 0.2 : 0) + 4 * leap * (1 - leap) * 0.42;
+    const hop = grounded ? 0 : (happy && this.kid ? Math.abs(Math.sin(now * 6 + this.phase)) * 0.2 : 0) + 4 * leap * (1 - leap) * 0.42;
     const crouch = ears * 0.09;
-    body.position.y = hop + Math.abs(Math.sin(this.stride)) * 0.03 * swing - crouch - low * 0.1;
-    body.rotation.x = 0.07 * swing + 0.2 * ears + 0.95 * low + 0.09 * arms_;
+    // Al tocar el piso rebota un poquito y las piernas se le van hacia arriba.
+    const thump = since > FALL.down && since < FALL.down + 0.35 ? Math.sin(((since - FALL.down) / 0.35) * Math.PI) : 0;
+    body.position.y = hop + Math.abs(Math.sin(this.stride)) * 0.03 * swing - crouch - low * 0.1 - 0.655 * flat + 0.05 * thump;
+    body.position.z = -0.1 * flat;
+    body.rotation.x = 0.07 * swing + 0.2 * ears + 0.95 * low + 0.09 * arms_ - 0.3 * flat - 0.1 * thump;
+    if (flat) legs.forEach((l, i) => {
+      l.rotation.x -= 1.24 * flat + (0.4 + 0.15 * i) * thump;
+      l.rotation.z = (i ? 1 : -1) * 0.16 * flat;
+    });
+    else legs.forEach((l) => { l.rotation.z = 0; });
+    if (flight) {
+      // Una maroma completa hacia atrás, girando desde la cadera y no desde los pies, mientras patalea.
+      const k = Math.min(1, air / 0.9), turn = -Math.PI * 2 * k * k * (3 - 2 * k), HIP = 0.85;
+      body.rotation.x += turn;
+      body.position.y += HIP * (1 - Math.cos(turn));
+      body.position.z -= HIP * Math.sin(turn);
+      legs.forEach((l, i) => { l.rotation.x += Math.sin(now * 19 + i * Math.PI) * 0.6 * (1 - flat); });
+    }
     // El cuerpo acompaña a la cabeza cuando algo estalla muy arriba.
     head.rotation.x = this.pitch * 0.9;
     body.rotation.x += this.pitch * 0.12 * (1 - swing);
     head.rotation.z = Math.sin(now * 0.8 + this.phase) * 0.03;
     if (low > 0.05) legs.forEach((l) => { l.rotation.x -= 0.95 * low; });
-    const wantOpen = scared ? 1.1 : happy ? 0.75 + 0.25 * wave : this.look ? 0.4 : 0.1;
+    const wantOpen = startled ? 1.1 : happy ? 0.75 + 0.25 * wave : this.look ? 0.4 : 0.1;
     this.open += (wantOpen - this.open) * ease(10);
     // Con la boca cerrada sonríe; al abrirla, la sonrisa da paso al asombro.
     smile.visible = this.open < 0.24;
@@ -378,6 +432,9 @@ export class Crowd {
   private nextAside = 0;
   private patience = new Patience();
   private replying = false;
+  /** Desde cuándo se puede caer otro: uno tras otro ya no daría risa. */
+  private nextFall = 0;
+  private nextHurl = 0;
   private alarms: { x: number; z: number; take: number; until: number; quiet: number; loop: LoopHandle | null }[] = [];
   /** Si los vecinos también encienden, y si es momento de que lo hagan. */
   lighting = true;
@@ -390,6 +447,7 @@ export class Crowd {
     scene.add(...this.shouts.map((s) => s.sprite));
     show.onSky.push((p, scale) => { this.admire(p, scale); this.answer(scale); });
     show.onNoise.push((p, power) => this.hear(p, power));
+    show.onGust.push((p, reach) => this.hurl(p, (d) => d <= reach, 0.6));
     show.onCandy = (p) => this.scramble(p);
     show.pickers = () => this.people.filter((n) => n.kid).map((n) => n.pos);
   }
@@ -414,7 +472,7 @@ export class Crowd {
     }
     ({ group: this.group, people: this.people, dogs: this.dogs, herd: this.herd } = b);
     this.scene.add(this.group);
-    for (const n of this.people) { n.errand = null; n.hug = null; n.sparkler = n.scolding = n.waving = n.filming = 0; }
+    for (const n of this.people) { n.errand = null; n.hug = null; n.sparkler = n.scolding = n.waving = n.filming = 0; n.steady(); }
     for (const s of this.shouts) s.sprite.visible = false;
     this.alarms = place.cars.map((c, i) => ({ ...c, take: i % takesOf('alarm').length, until: 0, quiet: 0, loop: null }));
     this.nextErrand = this.show.now + rnd(12, 22);
@@ -424,7 +482,7 @@ export class Crowd {
 
   /** Quiénes caminan por ahí, para que dejen huella en la nieve. */
   *walkers(): Iterable<[object, { x: number; z: number; size: number }]> {
-    for (const n of this.people) yield [n, { x: n.pos.x, z: n.pos.z, size: n.fig.size }];
+    for (const n of this.people) if (!n.flying) yield [n, { x: n.pos.x, z: n.pos.z, size: n.fig.size }];
     for (const d of this.dogs) yield [d, { x: d.fig.root.position.x, z: d.fig.root.position.z, size: 0.36 }];
     for (const a of this.herd) yield [a, { x: a.pos.x, z: a.pos.z, size: a.kind === 'gallina' ? 0.22 : 0.62 }];
   }
@@ -657,6 +715,8 @@ export class Crowd {
         this.speak(n, 'susto');
       });
     }
+    this.hurl(p, (d) => hurls(d, power), 0.8);
+    this.topple(p, power);
     const deaf = this.find('sordo');
     if (deaf && scared.length > 2 && Math.random() < 0.35) show.timeline.at(show.now + rnd(1, 1.8), () => this.speak(deaf, 'caracter'));
     const nag = this.find('reganona');
@@ -679,6 +739,81 @@ export class Crowd {
     show.record('alarmas', this.alarms.filter((a) => a.loop).length);
   }
 
+  /** Al jugador le tocó salir volando y cae en `after` segundos. */
+  tease(after: number) {
+    const { show } = this;
+    show.timeline.at(show.now + after + 0.5, () => {
+      const n = this.laugh(show.body, null);
+      if (n) this.say(n, FLEW, true);
+    });
+  }
+
+  /** A los que están cerca de `p` les gana la risa. Devuelve al más cercano. */
+  private laugh(p: Vec, but: Neighbor | null) {
+    const { show } = this, far = (n: Neighbor) => Math.hypot(p.x - n.pos.x, p.z - n.pos.z);
+    const pals = this.people.filter((n) => n !== but && !n.flying && n.who.temper !== 'sordo' && far(n) < 14).sort((a, b) => far(a) - far(b)).slice(0, 3);
+    for (const n of pals) {
+      n.cheer = rnd(1.5, 3);
+      n.watch({ x: p.x, y: p.y + 0.8, z: p.z }, show.now + 2.5);
+    }
+    if (pals.length) this.voice('cheer', pals[0], 0.7);
+    return pals[0];
+  }
+
+  /** A quien esté pegado a algo fuerte lo levanta por los aires, uno a la vez. Cae sentado, entero y casi siempre riéndose. */
+  private hurl(p: Vec, near: (distance: number) => boolean, chance: number) {
+    const { show } = this, { now, body: me } = show;
+    if (now < this.nextHurl) return;
+    const far = (n: Neighbor) => Math.hypot(p.x - n.pos.x, p.y - n.pos.y - 0.9, p.z - n.pos.z);
+    const n = this.people.filter((x) => !x.errand && !x.hug && now - x.fell > 8 && near(far(x))).sort((a, b) => far(a) - far(b))[0];
+    if (!n || Math.random() > chance) return;
+    // Que no le caiga encima a nadie, ni a los perros.
+    const others = [...this.people.filter((x) => x !== n).map((x) => x.pos), ...this.dogs.map((d) => d.fig.root.position)];
+    const t = fling(show, n.pos, p, [{ x: me.x, z: me.z, r: 1.6 }, ...others.map(({ x, z }) => ({ x, z, r: 0.9 }))]);
+    if (!t) return;
+    this.nextHurl = now + rnd(3, 5);
+    n.hurl(t, now);
+    n.fright = t.time + 1;
+    n.watch(p, now + t.time + 1);
+    this.voice('gasp', n, 1);
+    this.speak(n, 'vuelo', true);
+    show.puffs({ x: n.pos.x, y: n.pos.y + 0.2, z: n.pos.z }, 6, { spread: 0.25, speed: 1.1, size: 0.18, grow: 0.4, alpha: 0.14, life: 1.8 });
+    this.land(n, now + t.time);
+    show.timeline.at(now + t.time + 0.7, () => this.laugh(n.pos, n));
+  }
+
+  /** El sentón: golpe, polvo, una frase y, ya de pie, la risa. */
+  private land(n: Neighbor, at: number) {
+    const { show } = this;
+    show.timeline.at(at, () => {
+      const q = { x: n.pos.x, y: n.pos.y + 0.12, z: n.pos.z };
+      show.audio.play('step', q, { gain: 0.9, rate: 0.62, reach: 9, echo: 0.1 });
+      show.puffs(q, 4, { spread: 0.22, speed: 0.45, size: 0.14, grow: 0.3, alpha: 0.12, life: 1.6 });
+    });
+    show.timeline.at(at + 0.62, () => this.speak(n, 'caida', true));
+    show.timeline.at(at + FALL.over - FALL.down, () => { n.cheer = rnd(1.5, 3); });
+  }
+
+  /** Con algo muy fuerte, a unos cuantos les gana la impresión y caen sentados. Se levantan solos y casi siempre riéndose. */
+  private topple(p: Vec, power: number) {
+    const { show } = this, { now } = show;
+    if (now < this.nextFall) return;
+    const far = (n: Neighbor) => Math.hypot(p.x - n.pos.x, p.y - 1, p.z - n.pos.z);
+    const near = this.people.filter((n) => n.who.temper !== 'sordo' && !n.errand && !n.hug && n.scolding < now && now - n.fell > 11 && knocks(far(n), power));
+    if (!near.length) return;
+    this.nextFall = now + rnd(2.5, 4.5);
+    for (let left = fallers(near.length, Math.random); left > 0; left--) {
+      const n = near.splice(Math.floor(Math.random() * near.length), 1)[0], at = now + soundDelay(far(n)) + rnd(0.03, 0.2);
+      show.timeline.at(at, () => {
+        n.fell = show.now;
+        n.cheer = 0;
+        n.fright = Math.max(n.fright, 1.2);
+        n.watch(p, show.now + 1.4);
+      });
+      this.land(n, at + FALL.down);
+    }
+  }
+
   update(dt: number, threats: Burning[]) {
     const { show, place: street } = this;
     const me = show.body;
@@ -687,6 +822,8 @@ export class Crowd {
     for (const n of this.people) {
       n.update(dt, show.now, street, threats, me, show.eye, show.gaze);
       n.glitter(dt, show);
+      // Va dejando un hilito de humo.
+      if (n.flying && Math.random() < dt * 22) show.puffs({ x: n.pos.x, y: n.pos.y + 0.8, z: n.pos.z }, 1, { spread: 0.05, speed: 0.15, size: 0.11, grow: 0.25, alpha: 0.16, life: 1.5 });
     }
     for (const d of this.dogs) d.update(dt, show.now, show, street, threats, me);
     for (const a of this.herd) a.update(dt, show, [...threats, { x: me.x, z: me.z, r: 1.6 }]);

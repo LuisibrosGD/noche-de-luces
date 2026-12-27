@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec } from '../core/ballistics';
+import type { RGB } from '../engine/sparks';
 import type { LoopHandle } from '../engine/audio';
 import { WIND } from '../engine/trajectory';
 import type { Item } from './item';
@@ -52,12 +53,23 @@ export class Flock {
 /** Cuántas chispas tocan en este cuadro si salen `perSecond`. */
 export const share = (perSecond: number, dt: number) => Math.floor(perSecond * dt + Math.random());
 
+/** Fogonazo y humo de la boca de un tubo. Con `near` está en las manos: alumbra desde adelante y no ahúma, porque a un metro de los ojos el humo iluminado taparía todo. */
+export function muzzle(show: Show, p: Vec, dir: Vec, color: RGB, near: boolean) {
+  if (!near) {
+    show.flare(p, mul(color, 3), 0.8, 0.08);
+    show.lights.flash({ x: p.x, y: p.y + 0.4, z: p.z }, color, 90, 0.35, show.now);
+    show.puffs(p, 3, { spread: 0.08, speed: 0.7, size: 0.18, grow: 0.4, alpha: 0.24, life: 3 });
+    return;
+  }
+  const at = (d: number) => ({ x: p.x + dir.x * d, y: p.y + dir.y * d, z: p.z + dir.z * d });
+  show.flare(at(0.06), mul(color, 2.2), 0.075, 0.05);
+  show.lights.flash(at(1.8), color, 24, 0.22, show.now);
+}
+
 /** Un tiro que sube llorando: gime todo el camino y deja una cola blanca que gotea. Al llegar llama a `end`. Con menos `power` y `life` se queda cerca. */
-export function weep(flock: Flock, show: Show, from: THREE.Vector3, dir: THREE.Vector3, gain: number, end: (p: Vec) => void, { power = 1, life = rnd(2.35, 2.6) } = {}) {
+export function weep(flock: Flock, show: Show, from: THREE.Vector3, dir: THREE.Vector3, gain: number, end: (p: Vec) => void, { power = 1, life = rnd(2.35, 2.6), near = false } = {}) {
   const phase = rnd(0, 7), wind = { ...WIND };
-  show.flare(from, mul(C.plata, 3), 0.8, 0.08);
-  show.lights.flash({ x: from.x, y: from.y + 0.4, z: from.z }, C.plata, 80, 0.3, show.now);
-  show.puffs(from, 3, { spread: 0.08, speed: 0.7, size: 0.18, grow: 0.4, alpha: 0.24, life: 3 });
+  muzzle(show, from, dir, C.plata, near);
   flock.add({
     life,
     // La toma dura 2.9 s: más rápido, se acabaría antes de reventar. Si el vuelo es corto, cabe un gemido más agudo.

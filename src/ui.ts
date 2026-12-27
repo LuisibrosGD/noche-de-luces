@@ -24,6 +24,8 @@ export const LOOK: Record<ItemType, [string, string]> = {
   candela: ['Candela', icon('<path d="m9 29 5-17 5 1.500L14 29zM12.500 18l5 1.500M11 23.500l4.500 1.500"/><circle cx="19" cy="7" r="1.500"/><circle cx="25" cy="4" r="1.500"/><path d="M17 11v0"/>')],
   buscapies: ['Buscapiés', icon('<path d="M3 24c5 0 4-6 8-6s3 5 7 5"/><path d="m18 24 7-7 3 3-7 7z"/><path d="M5 14v0M10 12v0M3 19v0"/>')],
   trompo: ['Trompo', icon('<ellipse cx="16" cy="17" rx="7" ry="3.500"/><path d="M9 17v3c0 2 3 3.500 7 3.500s7-1.500 7-3.500v-3M16 23.500V27"/><path d="M4 13c2-4 6-6 11-6M28 20c-1 3-3 5-6 6"/>')],
+  varita: ['Varita', icon('<path d="m4 28 12-12M7 30 18 19M4 28l3 2M16 16l2 3"/><path d="M20 13v0M23.500 9.500v0" stroke-width="3"/><path d="M27 2v5M24.500 4.500h5M20 4v0M29 12v0M9 21l2.500 2.500"/>')],
+  bazuca: ['Bazuca', icon('<path d="m5 21 17-12 3 4L8 25zM5 21l-3 1 3 5 3-2M22 9l1.500-1.500 4 5.500L25 13"/><path d="m13 21.500 2 5.500M20 16.500l2 5M14 12.500l-1-2"/><circle cx="29" cy="5" r="1.500"/>')],
   paloma: ['Paloma', icon('<path d="M16 11 5 28h22zM16 11v17M10.500 19.500h11"/><path d="M16 11c0-4 2-5 5-5"/><path d="M24 2.500v2.500M27 6h-2.500"/>')],
   cascada: ['Cascada', icon('<path d="M4 29V6M28 29V6M4 8h24"/><path d="M9 12v5M13 12v9M17 12v6M21 12v9M24.500 12v4M9 21v3M17 22v3"/>')],
   puente: ['Puente', icon('<path d="M3 29V5M29 29V5M3 6c8 3 18 3 26 0"/><path d="M7 11v6M11 12v11M15 12v7M19 12v12M23 11.500v7M26 11v4M7 21v4M15 23v4M23 22v4"/>')],
@@ -68,6 +70,7 @@ function choice(id: string, options: Record<string, string>, onPick: (v: string)
 export class Ui implements Hud, Billboard {
   readonly midnight = el<HTMLButtonElement>('midnight');
   readonly hosts = el<HTMLInputElement>('hosts');
+  readonly flights = el<HTMLInputElement>('flights');
   onPlace: (id: string) => void = () => {};
   onWeather: (id: string) => void = () => {};
   onHour: (id: string) => void = () => {};
@@ -99,6 +102,9 @@ export class Ui implements Hud, Billboard {
 
   /** Pone en la barra los tiros de la próxima torta. */
   nameTorta(shots: number) { document.querySelector('.slot[data-t="torta"] span')!.textContent = `Torta ${shots}`; }
+
+  /** Pone en la barra los tiros de la próxima varita. */
+  nameWand(shots: number) { document.querySelector('.slot[data-t="varita"] span')!.textContent = `Varita ${shots}`; }
 
   /** Pone en la barra cómo tira la próxima batería. */
   nameRack(rack: number) {

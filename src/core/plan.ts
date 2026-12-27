@@ -1,5 +1,5 @@
 import { type Cake, cleanName, readCake, STARTERS } from './cake';
-import { isTuya, TYPES, type ItemType } from './catalog';
+import { handOnly, isTuya, TYPES, type ItemType } from './catalog';
 import { readRack } from './battery';
 import { type Caliber, readCaliber } from './shells';
 import { readTorta, type TortaSize } from './torta';
@@ -59,7 +59,7 @@ export function unpack(v: unknown): Plan | null {
   const items: PlanItem[] = [];
   arr(r[6]).slice(0, PLAN_MAX).forEach((row, n) => {
     const [type, x, z, yaw, cue, extra] = arr(row);
-    if (!TYPES.includes(type as ItemType) || type === 'bengala') return;
+    if (!TYPES.includes(type as ItemType) || handOnly(type as ItemType)) return;
     const t = type as ItemType;
     where.set(n, items.length);
     items.push({

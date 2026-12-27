@@ -23,6 +23,13 @@ export function gravityToReach(p: Vec, v: Vec, y: number, t: number, drag: numbe
   return ((p.y + v.y * f - y) * k) / (t - f);
 }
 
+/** Velocidad con que hay que lanzar algo desde `p` para que a los `t` segundos esté en `q`. */
+export function aimAt(p: Vec, q: Vec, t: number, air: Air): Vec {
+  const k = Math.max(air.drag, 0.01), f = (1 - Math.exp(-k * t)) / k, w = air.wind ?? { x: 0, y: 0, z: 0 };
+  const go = (a: number, b: number, end: number) => end + (b - a - end * t) / f;
+  return { x: go(p.x, q.x, w.x), y: go(p.y, q.y, w.y - air.gravity / k), z: go(p.z, q.z, w.z) };
+}
+
 export function velocityAt(v: Vec, t: number, air: Air): Vec {
   const k = Math.max(air.drag, 0.01);
   const w = air.wind ?? { x: 0, y: 0, z: 0 };

@@ -21,6 +21,10 @@ import { readCake, STARTERS } from './core/cake';
 import { readRack } from './core/battery';
 import { readCaliber } from './core/shells';
 import { readTorta } from './core/torta';
+import { readVarita } from './core/varita';
+import type { Vec } from './core/ballistics';
+import { flings, swept } from './core/crowdRules';
+import { fling } from './fling';
 import { autoCues, decodePlan, type Plan } from './core/plan';
 import { CakesPanel } from './panels/cakes';
 import { Sheets, type SheetId } from './panels/dom';
@@ -79,9 +83,26 @@ function boot() {
   weather.walkers = function* () {
     // En la repetición el suelo ya tiene las huellas que tenía.
     if (mode === 'replay') return;
-    if (mode === 'play') yield [player, { x: player.pos.x, z: player.pos.z, size: 1 }];
+    if (mode === 'play' && !player.flying) yield [player, { x: player.pos.x, z: player.pos.z, size: 1 }];
     yield* crowd.walkers();
   };
+  player.onCrash = (p) => {
+    const q = { x: p.x, y: player.ground + 0.1, z: p.z };
+    audio.play('step', q, { gain: 0.9, rate: 0.6, echo: 0.1 });
+    show.puffs(q, 6, { spread: 0.45, speed: 0.8, size: 0.14, grow: 0.3, alpha: 0.09, life: 1.6 });
+  };
+  /** El jugador también vuela, pero solo con lo que truena pegado a él. */
+  const sweep = (p: Vec, close: (distance: number) => boolean) => {
+    if (mode !== 'play' || drone.flying || !ui.flights.checked || !player.rested) return;
+    const feet = { x: player.pos.x, y: player.ground, z: player.pos.z };
+    if (!close(Math.hypot(p.x - feet.x, p.y - feet.y - 0.9, p.z - feet.z))) return;
+    const t = fling(show, feet, p, [...crowd.walkers()].map(([, { x, z }]) => ({ x, z, r: 0.9 })));
+    if (!t) return;
+    player.hurl(t);
+    crowd.tease(t.time);
+  };
+  show.onNoise.push((p, power) => sweep(p, (d) => flings(d, power)));
+  show.onGust.push((p, reach) => sweep(p, (d) => swept(d, reach)));
   const game = new Game(scene, camera, show, player, ui);
   crowd.lend = (type, x, z) => game.lend(type, x, z);
   crowd.vacant = (x, z, room) => game.vacant(x, z, room);
@@ -171,6 +192,8 @@ function boot() {
   ui.volume.value = String(saved.volume ?? 0.8);
   ui.sense.value = String(saved.sense ?? 1);
   ui.hosts.checked = saved.hosts ?? true;
+  // A quien pidió menos movimiento en su sistema no se le mueve la cámara así, salvo que lo active.
+  ui.flights.checked = saved.flights ?? !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const goals = new Challenges(Array.isArray(saved.goals) ? saved.goals : []);
   game.places = Array.isArray(saved.places) ? saved.places : [];
   game.cakes = STARTERS.map((c, i) => readCake(Array.isArray(saved.cakes) ? saved.cakes[i] : null, c));
@@ -181,6 +204,8 @@ function boot() {
   ui.nameRack(game.rack);
   game.shots = readTorta(saved.shots);
   ui.nameTorta(game.shots);
+  game.wand = readVarita(saved.wand);
+  ui.nameWand(game.wand);
   film.quality = saved.quality === 1080 ? 1080 : 720;
   phone.wide = saved.wide === true;
   const shows = readSaved(saved.shows);
@@ -195,12 +220,12 @@ function boot() {
     crowd.lighting = ui.hosts.checked;
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
-        volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shots: game.shots, shows, quality: film.quality, wide: phone.wide,
+        volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked, flights: ui.flights.checked,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shots: game.shots, wand: game.wand, shows, quality: film.quality, wide: phone.wide,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
-  ui.volume.oninput = ui.sense.oninput = ui.hosts.onchange = applySettings;
+  ui.volume.oninput = ui.sense.oninput = ui.hosts.onchange = ui.flights.onchange = applySettings;
   film.onQuality = applySettings;
   applySettings();
   ui.onPlace = (id) => {
@@ -401,6 +426,7 @@ function boot() {
   const pullOut = () => {
     if (drone.flying) return ui.toast('Primero regresa el dron con P');
     if (!canFilm()) return ui.toast('Este navegador no puede grabar video. Prueba con Chrome o Edge');
+    if (game.wielding === 'bazuca') return ui.toast('La bazuca ocupa las dos manos. Con X la sueltas');
     game.freeHand();
     phone.quality = film.quality;
     phone.take();
@@ -502,7 +528,9 @@ function boot() {
     game.release();
     pocket(true);
     land();
+    game.lower();
     showtime.stop();
+    player.steady();
     game.tools.visible = camera.visible = false;
     mode = 'relax';
     if (document.pointerLockElement) document.exitPointerLock();
@@ -587,8 +615,10 @@ function boot() {
       else {
         pocket(true);
         game.release();
+        game.lower();
         game.hands.dropSparkler();
         player.releaseKeys();
+        player.steady();
         drone.takeOff();
         game.remote = true;
         // Arriba solo sirve lo que se deja caer.
@@ -615,6 +645,7 @@ function boot() {
       ui.nameBomb(game.caliber);
       ui.nameRack(game.rack);
       ui.nameTorta(game.shots);
+      ui.nameWand(game.wand);
       applySettings();
     }
     else if (e.code === 'KeyX') game.removeTarget();

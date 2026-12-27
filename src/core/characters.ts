@@ -1,7 +1,7 @@
 /** Cómo es cada vecino por dentro. Los que no tienen carácter propio son `comun`. */
 export type Temper = 'reganona' | 'presumido' | 'pegado' | 'sordo' | 'graba' | 'miedo' | 'comun';
 /** Momentos en los que alguien habla. */
-export type Moment = 'saludo' | 'elogio' | 'susto' | 'enciende' | 'caracter';
+export type Moment = 'saludo' | 'elogio' | 'susto' | 'enciende' | 'caracter' | 'caida' | 'vuelo';
 
 export interface Character {
   name: string;
@@ -18,6 +18,8 @@ const COMMON: Record<'adulto' | 'nino', Record<Moment, string[]>> = {
     susto: ['¡Cuidado!', '¡Ay!', '¡Qué susto!', '¡Avisa!', '¡Mis oídos!'],
     enciende: ['¡Ahí les va!', '¡Ahora nosotros!', '¡Va la nuestra!', '¡Háganse para atrás!'],
     caracter: [],
+    caida: ['¡Ay, mis pompas!', '¡Me fui de sentón!', '¡Estoy bien, estoy bien!', '¡Hasta me tiró!', '¡Nadie vio nada!'],
+    vuelo: ['¡Estoy volandooo!', '¡Bájenmeee!', '¡Ahí les voooy!', '¡Aaay, mamááá!'],
   },
   nino: {
     saludo: ['¡Hola!', '¿Tienes más?', '¡Prende otro!', '¡Ya vi el torito!', '¿Va a haber piñata?'],
@@ -25,6 +27,8 @@ const COMMON: Record<'adulto' | 'nino', Record<Moment, string[]>> = {
     susto: ['¡Mamá!', '¡Ay!', '¡Qué fuerte!', '¡Otra vez!'],
     enciende: ['¡Ahí les va!'],
     caracter: [],
+    caida: ['¡Jajaja, me caí!', '¡Me tiró, me tiró!', '¡Otra vez, otra vez!'],
+    vuelo: ['¡Soy un coheteee!', '¡Estoy volandooo!', '¡Mamá, mírameee!'],
   },
 };
 
@@ -34,12 +38,16 @@ export const CAST: readonly Character[] = [
     saludo: ['¡A buena hora se les ocurre!', '¿Tu mamá sabe que andas aquí?', 'Bueno… están bonitos.', '¡Pero barren todo eso!', '¿Quieres un tamal?'],
     elogio: ['Ese sí me gustó.', 'Bonito… ¡pero ruidoso!', '¡Ay, qué chulo!'],
     susto: ['¡Muchacho del demonio!', '¡Mi corazón!', '¡Los vidrios!'],
+    caida: ['¡Ayúdenme a pararme!', '¡Mi cadera!', '¡Esto lo va a saber tu mamá!'],
+    vuelo: ['¡Muchacho del demoniooo!', '¡Bájame de aquííí!'],
     caracter: ['¡Ya déjenme dormir!', '¡Voy a hablar con tu mamá!', '¡Me asustas a las gallinas!', '¡Con ese ruido no oigo la novela!', '¡Ya van a dar las doce!', '¡Luego quién barre!'],
   } },
   { name: 'Tío Beto', temper: 'presumido', kid: false, lines: {
     saludo: ['¡Espérate a que saque los míos!', 'Yo hacía castillos en Tultepec.', '¿Eso es todo lo que traes?', '¡Hoy traje bombas de las buenas!'],
     elogio: ['El mío sube más.', 'Mmm… le faltó.', 'Ese yo se lo vendí.', '¡Eso no es nada!'],
     susto: ['¡Ni me asusté!', '¡Yo lo tenía controlado!'],
+    caida: ['¡Me senté a propósito!', '¡Desde aquí se ve mejor!'],
+    vuelo: ['¡Así lo planeééé!', '¡Aprendan, muchachooos!'],
     enciende: ['¡Ahora sí, uno de verdad!', '¡Aprendan, muchachos!', '¡Este no lo venden!', '¡Agárrense!'],
     caracter: ['¿Qué les dije?', '¡Ese sí es cohete!', '¡Aplausos, por favor!', '¡Y traigo más!'],
   } },
@@ -47,23 +55,29 @@ export const CAST: readonly Character[] = [
     saludo: ['¿Me prestas uno?', '¿Y ese qué hace?', '¡Yo te ayudo!', '¿Por qué no lo prendes?', '¡Eres mi ídolo!'],
     elogio: ['¡Otro igual!', '¡Yo le ayudé!', '¡Más grande, más grande!', '¡Le voy a contar a todos!'],
     susto: ['¡Jajaja, otra vez!', '¡No me asusté!'],
+    vuelo: ['¡Más altooo!', '¡Soy un coheteee!'],
     caracter: ['¡Espérame!', '¿A dónde vamos?', '¿Ya lo vas a prender?', '¡Pon la bomba!', '¿Me cargas?', '¡Préndelo, préndelo!'],
   } },
   { name: 'Don Rafa', temper: 'sordo', kid: false, lines: {
     saludo: ['¿Eh? ¡Habla más fuerte!', '¿Que si quiero pan? ¡Bueno!', 'Sí, sí, ya cené.', '¡Buenos días!'],
     elogio: ['¿Ya empezó?', 'Bonita la luna.', '¡Qué callado está todo!'],
+    vuelo: ['¿Quién llamó al elevador?', '¡Qué fresco está!'],
     caracter: ['¿Quién toca la puerta?', '¿Dijeron algo?', '¡Salud!', '¿Ya llegó el gas?'],
   } },
   { name: 'Lupita', temper: 'miedo', kid: false, lines: {
     saludo: ['¡No vayas a prender ninguno!', '¿Ya terminaron?', '¡Avísame antes, porfa!', 'Las luces sí, el ruido no.'],
     elogio: ['¡Bonito, pero lejos!', '¡Con los ojos cerrados se ve bien!', '¡Qué bonito… creo!'],
     susto: ['¡Ay, ay, ay!', '¡Ya me voy!', '¡Se los dije!', '¡Mamááá!'],
+    caida: ['¡Ya sabía, ya sabía!', '¡De aquí no me levanto!'],
+    vuelo: ['¡Se los dijeee!', '¡Lo sabíaaa!'],
     caracter: ['¡Ahí viene, ahí viene!', '¡Tápense los oídos!', '¡Yo aquí me quedo!'],
   } },
   { name: 'Memo', temper: 'graba', kid: false, lines: {
     saludo: ['¡Saluda a la cámara!', '¡Ya llevamos mil vistas!', '¿Lo puedes repetir? No grabé.', '¡Hazme uno de corazón!'],
     elogio: ['¡Lo grabé, lo grabé!', '¡Se va a hacer viral!', '¡No se atraviesen!', '¡Estamos en vivo!'],
     susto: ['¡Casi tiro el celular!', '¡Eso va para el video!'],
+    caida: ['¡El celular está bien!', '¡Eso no lo suban!'],
+    vuelo: ['¡Toma aéreaaa!', '¡Suscríbanseee!'],
   } },
 ];
 

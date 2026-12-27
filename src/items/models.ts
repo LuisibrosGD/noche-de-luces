@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { totalShots, type Cake } from '../core/cake';
 import type { TortaSize } from '../core/torta';
+import { VARITA_TUBES, type VaritaSize } from '../core/varita';
 import { isTuya, TUYAS, type ItemType, type TuyaId } from '../core/catalog';
 import { rackLean, RACKS, rackX } from '../core/battery';
 import { SALUTE } from '../core/schedule';
@@ -48,6 +49,14 @@ export const bridgeAt = (i: number) => {
   const t = (2 * i) / (BRIDGE.tubes - 1) - 1;
   return { x: t * (BRIDGE.half - 0.35), y: BRIDGE.top - 0.12 - BRIDGE.sag * (1 - t * t) };
 };
+/** Altura de la boca de lo que se sostiene. El modelo apunta hacia arriba (+y) y su lomo queda hacia +z. */
+export const MUZZLE = 0.7;
+/** Lugar de cada tubo en el atado de la varita: uno al centro y los demás alrededor. */
+export function varitaTube(i: number, total: number) {
+  if (total === 1 || (total === 7 && i === 0)) return { x: 0, z: 0 };
+  const n = total === 7 ? 6 : total, a = (i / n) * Math.PI * 2, r = total === 7 ? 0.0235 : 0.0136;
+  return { x: Math.sin(a) * r, z: Math.cos(a) * r };
+}
 const RACK_FEET = { 5: [-0.75, -0.25, 0.25, 0.75], 10: [-1.7, -1.13, -0.57, 0, 0.57, 1.13, 1.7] };
 /** Puntos del suelo que ocupa cada artículo, en metros hacia su derecha y hacia su frente; casi todos, uno solo. */
 export function footprintOf(type: ItemType, rack: number): [number, number][] {
@@ -98,6 +107,8 @@ export const SPECS: Record<ItemType, Spec> = {
   pavoreal: { name: 'Pavo real', fuse: 4.4, fuseFrom: [0.05, 0.38, 0.03], fuseTo: [0.26, 0.2, 0.16], room: 0.34, scare: 8 },
   mamarata: { name: 'Mamá rata', fuse: 5.5, fuseFrom: [0.21, 0.1, 0], fuseTo: [0.5, 0.13, 0.12], room: 0.3, scare: 10 },
   chapana: { name: 'Chapana', fuse: 3.4, fuseFrom: [0, 0.2, 0], fuseTo: [0.08, 0.27, 0.03], room: 0.12, scare: 6 },
+  varita: { name: 'Varita', fuse: 2.4, fuseFrom: [0, MUZZLE, 0], fuseTo: [0.045, MUZZLE + 0.07, 0.03], room: 0.1, scare: 2.4 },
+  bazuca: { name: 'Bazuca', fuse: 2.8, fuseFrom: [0, MUZZLE - 0.02, 0.05], fuseTo: [0.03, MUZZLE + 0.06, 0.1], room: 0.1, scare: 3 },
   camaretazos: { name: 'Salva de 21 camaretazos', fuse: 4, fuseFrom: [0, 0.06, 0.1], fuseTo: [0.05, 0.07, 0.36], room: 0.25, scare: 5 },
 };
 
@@ -937,6 +948,63 @@ export function dressTorta(g: THREE.Group, shots: TortaSize) {
   g.add(mouths(shots));
 }
 
+const VARITA_LOOK: Record<VaritaSize, [[string, string], string, Draw]> = {
+  10: [['#f0b323', '#d8421f'], '#fff3cf', stars('rgba(120,15,60,.55)', 18)],
+  25: [['#1f8f8a', '#0d3f6b'], '#ffe25a', stars('rgba(255,226,90,.6)', 18)],
+  50: [['#7a35b0', '#d9267a'], '#ffffff', stars('rgba(255,255,255,.5)', 20)],
+  100: [['#c4161c', '#1a1030'], '#ffd84a', rays('rgba(255,190,40,.4)')],
+};
+/** Tubos de la varita, atados y con sus tiros en grande. Se agarra de abajo, donde va el papel. */
+export function dressVarita(g: THREE.Group, shots: VaritaSize) {
+  const m = M(), key = `varita ${shots}`, total = VARITA_TUBES[shots], r = total === 1 ? (shots === 10 ? 0.0135 : 0.018) : 0.0118;
+  let wrap = wraps.get(key);
+  if (!wrap) {
+    const [paper, ink, draw] = VARITA_LOOK[shots];
+    wraps.set(key, (wrap = mat({ map: label(512, 512, paper, `${shots}`, ink, draw, 0.2) })));
+  }
+  const FROM = 0.02, long = MUZZLE - FROM;
+  for (let i = 0; i < total; i++) {
+    const { x, z } = varitaTube(i, total);
+    g.add(mesh(new THREE.CylinderGeometry(r, r, long, 14).rotateY(-Math.PI / 2), [wrap, m.tube, m.paper], x, FROM + long / 2, z));
+  }
+  const wide = total === 7 ? 0.037 : total === 3 ? 0.027 : r + 0.002;
+  if (total > 1) for (const y of [0.24, 0.45, 0.64]) g.add(mesh(new THREE.CylinderGeometry(wide, wide, 0.022, 20, 1, true), m.foil, 0, y));
+  g.add(mesh(new THREE.CylinderGeometry(wide * 0.9, wide * 0.8, 0.17, 18), m.paper, 0, 0.085));
+}
+
+/** Bazuca al hombro: tubo, campana trasera, tambor con seis bombas que gira, mira, gatillo, dos empuñaduras y hombrera. */
+function launcher(g: THREE.Group) {
+  const m = M(), box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
+  const green = mat({ color: 0x4d5a34, roughness: 0.7 }), rubber = mat({ color: 0x17181a, roughness: 0.95 });
+  const name = mat({ map: label(1024, 256, ['#5d6b3d', '#3b4727'], 'BAZUCA', '#ffd84a', stars('rgba(224,60,40,.8)', 12), 0.42), roughness: 0.65 });
+  const tube = (r: number, a: number, b: number, material: THREE.Material, open = false) => mesh(new THREE.CylinderGeometry(r, r, b - a, 28, 1, open).rotateY(-Math.PI / 2), material, 0, (a + b) / 2);
+  g.add(tube(0.05, 0.14, MUZZLE - 0.02, name, true), tube(0.05, -0.36, -0.06, green, true), tube(0.044, 0.12, MUZZLE - 0.05, m.tube));
+  // Boca reforzada y campana por donde sale el humo.
+  g.add(tube(0.059, MUZZLE - 0.06, MUZZLE, m.iron, true), mesh(new THREE.RingGeometry(0.043, 0.059, 28).rotateX(-Math.PI / 2), m.iron, 0, MUZZLE));
+  g.add(mesh(new THREE.CylinderGeometry(0.05, 0.084, 0.12, 28, 1, true), m.mortar, 0, -0.42));
+  for (const y of [0.17, 0.42, -0.1, -0.33]) g.add(tube(0.053, y - 0.008, y + 0.008, m.foil, true));
+
+  const drum = new THREE.Group();
+  drum.name = 'tambor';
+  drum.position.y = 0.04;
+  drum.add(mesh(new THREE.CylinderGeometry(0.086, 0.086, 0.17, 30), green), mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.018, 30), m.iron, 0, 0.077), mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.018, 30), m.iron, 0, -0.077));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a);
+    drum.add(mesh(new THREE.SphereGeometry(0.026, 14, 10), m.shell, x * 0.056, -0.08, z * 0.056), mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.13, 10), m.nose, x * 0.073, 0, z * 0.073));
+  }
+  g.add(drum);
+
+  // Hacia -z queda abajo: empuñaduras, gatillo con su guarda y hombrera.
+  const grip = mesh(new THREE.CapsuleGeometry(0.017, 0.085, 6, 14).rotateX(Math.PI / 2 - 0.2), rubber, 0, -0.14, -0.105);
+  const front = mesh(new THREE.CapsuleGeometry(0.018, 0.09, 6, 14).rotateX(Math.PI / 2), m.stick, 0, 0.32, -0.11);
+  g.add(grip, front, mesh(box(0.012, 0.03, 0.02), m.iron, 0, 0.32, -0.056), mesh(box(0.006, 0.008, 0.03), m.nose, 0, -0.105, -0.066));
+  g.add(mesh(new THREE.TorusGeometry(0.024, 0.003, 6, 18).rotateY(Math.PI / 2), m.iron, 0, -0.1, -0.072));
+  g.add(mesh(box(0.07, 0.15, 0.03), rubber, 0, -0.27, -0.066));
+  // Mira: aro atrás y punto adelante, del lado de los ojos.
+  g.add(mesh(box(0.008, 0.012, 0.035), m.iron, -0.02, 0.2, 0.062), mesh(new THREE.TorusGeometry(0.014, 0.0025, 6, 20).rotateX(Math.PI / 2), m.iron, -0.02, 0.2, 0.09));
+  g.add(mesh(box(0.006, 0.01, 0.042), m.iron, -0.02, 0.56, 0.068), mesh(new THREE.SphereGeometry(0.005, 10, 8), m.nose, -0.02, 0.56, 0.09));
+}
+
 export function buildModel(type: ItemType): THREE.Group {
   const m = M();
   const g = new THREE.Group();
@@ -1150,6 +1218,11 @@ export function buildModel(type: ItemType): THREE.Group {
       g.add(mesh(new THREE.CylinderGeometry(0.0045, 0.0045, SALUTE_LENGTH + 0.1, 5).rotateX(Math.PI / 2), m.stick, 0.055, 0.05, -SALUTE_LENGTH / 2 + 0.05));
       break;
     }
+    case 'bazuca':
+      launcher(g);
+      break;
+    // La varita se arma en `dressVarita`, según sus tiros.
+    case 'varita':
     case 'bengala':
       break;
   }

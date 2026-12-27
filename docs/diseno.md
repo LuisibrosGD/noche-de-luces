@@ -12,7 +12,11 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - Aire: cohete, cohete con paracaídas (luces que bajan flotando), cometas silbadores (suben en espiral y se cruzan),
   candela romana, torta y globo de Cantoya.
   La torta es de 16, 25, 100 o 200 tiros (tecla C), como las que se venden en Perú. Las chicas duran medio minuto, la de 100 unos dos minutos y la de 200 casi tres. Las grandes van por partes que cambian de orden cada vez: tiros sueltos, abanicos, parejas, cortinas de sauces, la bandera roja y blanca, corazones y cometas. Cierran con una ráfaga y varios a la vez. En una a tres partes, según el tamaño, algunos tiros suben silbando como los de la llorona; nunca en el final.
-- Mano: petardo, luz de bengala, paloma y buscapiés.
+- Mano: petardo, luz de bengala, paloma, buscapiés, varita y bazuca.
+  La varita (10, 25, 50 o 100 tiros, tecla C) y la bazuca no se colocan: se sujetan y disparan solas hacia donde mira el jugador, que puede caminar y barrer el cielo. Vacías caen al suelo; con X se sueltan antes.
+  La varita lanza misiles de color, algunos llorando, y cierra con una ráfaga con crackers. Deja libre la mano izquierda para la bengala o el celular.
+  La bazuca va al hombro y ocupa las dos manos. Lanza bombas de 3 pulgadas en cuatro partes: de una en una, ráfagas de tres, lloronas con bomba y ráfaga final de diez con crackers.
+  Su fogonazo es pequeño y casi sin humo: a un metro de los ojos taparía el cielo.
 - Especiales: castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria, bomba matrioska, batería de morteros y show de cien drones
   (estrella, corazón, árbol, globo y el año que viene). Las dos bombas y los drones se vuelven a cargar solos.
   La bomba es de 3, 4, 5, 6, 7, 8, 10 o 12 pulgadas (tecla C): a más pulgadas, más alto sube, más ancho abre y más truena. Las luces con que cierra caen titilando, como las de la llorona, y se apagan a media altura entre el cielo y los techos: más abajo taparían lo demás. 3 de cada 4 llevan crackers.
@@ -33,7 +37,9 @@ Se elige un artículo, se coloca, se acerca el encendedor y hay unos segundos pa
 - El trueno llega después de la luz, a 343 m/s.
 - El petardo, el buscapiés, la paloma, la rata blanca y la chapana también se encienden en la mano y se avientan.
 - Las chispas rebotan en paredes, autos y árboles; un cohete que choca estalla ahí mismo.
-- Los vecinos miran, aplauden, se asustan y se apartan de lo encendido. Nunca salen lastimados.
+- Los vecinos miran, aplauden, se asustan y se apartan de lo encendido, también de lo que tienen enfrente la varita y la bazuca. Nunca salen lastimados.
+- El jugador también sale volando, pero solo pegado a lo que truena (a metro y medio de un cohete, a unos 3 metros de una paloma y 5 de la mamá rata), y entonces siempre: así depende de él y no lo interrumpe cuando mira de lejos. La vista se ladea sin dar la maroma, que marearía; en la repetición sí se ve completa. Sigue con lo que lleve en las manos. Se apaga en Ajustes, y viene apagado para quien pidió menos movimiento en su sistema.
+- Con un tronido muy fuerte (una paloma cerca, la mamá rata, una bomba) casi siempre a uno o dos, y a veces a tres, les gana la impresión y caen sentados. A quien está junto a un cohete que despega, una bomba, una paloma o la mamá rata, a veces la onda lo manda a volar: da una maroma en el aire, cae sentado unos metros más allá y los de junto se ríen. Uno a la vez. Se levantan solos y de buen humor.
 - Seis vecinos tienen carácter y están en todos los lugares: Doña Chelo pierde la paciencia con el ruido y va a regañar,
   el Tío Beto presume y enciende lo más grande, Toñito sigue al jugador, Don Rafa no oye, Lupita se asusta de todo y Memo graba.
   Los demás solo tienen nombre. Con E se les saluda.

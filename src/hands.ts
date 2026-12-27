@@ -11,6 +11,14 @@ const plastic = new THREE.MeshStandardMaterial({ color: 0xc8231c, roughness: 0.3
 const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.3, metalness: 0.8 });
 const SPARKLER_LIFE = 45;
 
+/** Lo que dispara mientras se sostiene, y cuánto lo empujó el último tiro. */
+export interface Wield { type: 'varita' | 'bazuca'; kick: number }
+/** Dónde va respecto a los ojos y a qué altura de su tubo se agarra. Abajo y a la derecha, para dejar libre el cielo. */
+const HOLD = { varita: { x: 0.215, y: -0.245, z: -0.34, grip: 0.09 }, bazuca: { x: 0.25, y: -0.27, z: -0.5, grip: -0.14 } };
+/** Acuesta un modelo que apunta hacia arriba para que apunte al frente. */
+const AHEAD = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const FIST = AHEAD.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 3));
+
 /** Puño cerrado alrededor del eje y, con el antebrazo hacia el jugador. */
 function fist(mirror: number) {
   const g = new THREE.Group();
@@ -66,6 +74,9 @@ export class Hands {
   private hiss: LoopHandle | null = null;
   private debt = 0;
   private prevTip = new THREE.Vector3();
+  /** Marca, en la cámara, de dónde queda lo que dispara. */
+  private gun = new THREE.Object3D();
+  private lift = 0;
 
   constructor(private camera: THREE.PerspectiveCamera, private show: Show) {
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.055, 6, 14), plastic);
@@ -78,7 +89,7 @@ export class Hands {
     this.right.add(fist(1), this.lighter);
     this.left.add(fist(-1), this.stick.group);
     this.left.rotation.set(-0.42, 0, 0.12);
-    camera.add(this.right, this.left, this.armR.group, this.armL.group);
+    camera.add(this.right, this.left, this.armR.group, this.armL.group, this.gun);
   }
 
   /** Con el dron en el aire no se ven las manos. */
@@ -92,6 +103,7 @@ export class Hands {
   lightSparkler() {
     if (this.sparkling) return false;
     this.litAt = this.show.now;
+    this.stick.group.visible = true;
     this.stick.burn(0);
     this.raiseL = 0;
     return true;
@@ -108,14 +120,61 @@ export class Hands {
     return { p: this.right.localToWorld(new THREE.Vector3(0, 0.03, 0)), q: this.right.getWorldQuaternion(new THREE.Quaternion()) };
   }
 
+  /** Dónde queda lo que dispara. */
+  aiming() { return { p: this.gun.getWorldPosition(new THREE.Vector3()), q: this.gun.getWorldQuaternion(new THREE.Quaternion()) }; }
+
   throwing() { this.swing = 0.22; }
 
-  /** `reach`: punta de la mecha que se está encendiendo; `ready`: hay algo al alcance. */
-  update(dt: number, reach: Vec | null, ready: boolean, carrying: boolean) {
-    const { show, camera } = this;
-    const ease = (v: number) => 1 - Math.exp(-dt * v);
-    camera.updateMatrixWorld();
+  /** Sostiene lo que dispara: la varita con la derecha; la bazuca, al hombro y con las dos. */
+  private shoulder(dt: number, { type, kick }: Wield) {
+    const { gun, right, left } = this, h = HOLD[type], heavy = type === 'bazuca', ease = 1 - Math.exp(-dt * 8);
+    this.lift += (1 - this.lift) * ease;
+    const t = this.show.now, down = 1 - this.lift, back = kick * (heavy ? 0.034 : 0.026);
+    gun.position.set(h.x + Math.sin(t * 1.3) * 0.0016, h.y - down * 0.42 + Math.sin(t * 0.9 + 1) * 0.0022, h.z + back);
+    gun.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), kick * 0.035 - down * 0.7).multiply(AHEAD);
+    gun.updateMatrix();
+    const at = (y: number, z: number) => new THREE.Vector3(0, y, z).applyMatrix4(gun.matrix);
+    this.lighter.visible = false;
+    this.raise = 1;
+    right.visible = true;
+    right.position.copy(at(h.grip, heavy ? -0.105 : 0));
+    if (heavy) right.rotation.set(-0.2, 0, 0);
+    else right.quaternion.copy(FIST);
+    this.armR.group.visible = true;
+    this.armR.follow(right.position.clone().add(new THREE.Vector3(0.03, -0.015, 0.03)));
+    if (!heavy) return;
+    this.stick.group.visible = false;
+    this.raiseL = 1;
+    left.visible = true;
+    left.position.copy(at(0.32, -0.11));
+    left.rotation.set(0, 0, 0.05);
+    this.armL.group.visible = true;
+    this.armL.follow(left.position.clone().add(new THREE.Vector3(-0.03, -0.015, 0.03)));
+  }
 
+  /** `reach`: punta de la mecha que se está encendiendo; `ready`: hay algo al alcance. */
+  update(dt: number, reach: Vec | null, ready: boolean, carrying: boolean, wield: Wield | null = null) {
+    const ease = (v: number) => 1 - Math.exp(-dt * v);
+    this.camera.updateMatrixWorld();
+
+    if (wield) this.shoulder(dt, wield);
+    else {
+      this.lift = 0;
+      this.lead(dt, reach, ready, carrying);
+    }
+    if (wield?.type === 'bazuca') return;
+
+    this.raiseL += ((this.sparkling ? 1 : 0) - this.raiseL) * ease(6);
+    this.left.visible = this.raiseL > 0.02;
+    this.left.position.set(-0.2, -0.62 + 0.4 * this.raiseL, -0.5);
+    this.left.rotation.set(-0.42, 0, 0.12);
+    if (reach && this.sparkling) this.left.position.z -= 0.18;
+    this.glitter(dt);
+  }
+
+  /** La derecha: el encendedor o lo que se va a aventar. */
+  private lead(dt: number, reach: Vec | null, ready: boolean, carrying: boolean) {
+    const { show, camera } = this, ease = (v: number) => 1 - Math.exp(-dt * v);
     this.swing = Math.max(0, this.swing - dt);
     this.lighter.visible = !carrying && this.swing === 0;
     const want = carrying || this.swing > 0 ? 1 : reach && !this.sparkling ? 1 : ready && !this.sparkling ? 0.72 : 0;
@@ -143,11 +202,11 @@ export class Hands {
       show.flare({ x: f.x, y: f.y - 0.012, z: f.z }, mul(C.azul, 0.9), 0.012, 0.03);
       show.lights.glow({ x: f.x, y: f.y + 0.22, z: f.z }, C.dorado, 0.3 * h);
     }
+  }
 
-    this.raiseL += ((this.sparkling ? 1 : 0) - this.raiseL) * ease(6);
-    this.left.visible = this.raiseL > 0.02;
-    this.left.position.set(-0.2, -0.62 + 0.4 * this.raiseL, -0.5);
-    if (reach && this.sparkling) this.left.position.z -= 0.18;
+  /** La izquierda, con su bengala. */
+  private glitter(dt: number) {
+    const { show, camera } = this;
     this.armL.group.visible = this.left.visible;
     this.armL.follow(this.left.position.clone().add(new THREE.Vector3(-0.03, -0.01, 0.03)));
     if (!this.sparkling) return;

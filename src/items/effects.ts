@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { gustOf } from '../core/crowdRules';
 import { positionAt, type Vec } from '../core/ballistics';
 import { cakeSchedule, type CakeShot, STARTERS } from '../core/cake';
 import { tortaShots, USUAL } from '../core/torta';
 import { candleShots } from '../core/schedule';
 import { Flicker, type RGB } from '../engine/sparks';
 import { WIND } from '../engine/trajectory';
-import { Flock, weep } from './flock';
+import { Flock, muzzle, weep } from './flock';
 import type { Item } from './item';
 import { cakeTube, scorch, shreds } from './models';
 import { any, C, mul, rnd, VIVID } from './palette';
@@ -106,6 +107,7 @@ export function launch(it: Item, open: (p: Vec) => void, crashed: (p: Vec) => vo
   // Sale de la calle con su propia orientación, por eso deja de pertenecer a la botella.
   it.group.parent!.attach(rocket);
   show.audio.play('launch', base, { gain: 1, reach: 22, echo: 0.4 });
+  show.gust(base, gustOf(it.spec.scare));
   const whistle = show.audio.loop('whistle', base, 0.5, 2 / T, 40);
   const tail = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
@@ -155,25 +157,36 @@ export function launch(it: Item, open: (p: Vec) => void, crashed: (p: Vec) => vo
   };
 }
 
-/** Bola de color que sale de un tubo; al terminar su vuelo ejecuta `end`. */
-export function comet(it: Item, from: THREE.Vector3, dir: THREE.Vector3, speed: number, flight: number, color: RGB, size: number, end: (p: Vec) => void) {
+/** Bola de color que sale de un tubo; al terminar su vuelo ejecuta `end`, que sabe si fue porque chocó. Con `near` sale de las manos: el fogonazo y el humo son mínimos para no tapar la vista. */
+export function comet(it: Item, from: THREE.Vector3, dir: THREE.Vector3, speed: number, flight: number, color: RGB, size: number, end: (p: Vec, crashed: boolean) => void, near = false) {
   const { show } = it;
   const v = { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed };
   const air = { drag: 0.55, gravity: 9.8, wind: { ...WIND } };
   const p = { x: from.x, y: from.y, z: from.z };
   const crash = show.world.path(p, v, flight, air, true);
   if (crash) flight = crash.t;
+  // Visto desde atrás, el rastro se encima sobre sí mismo: desde las manos va más corto y tenue.
   // Vive un instante más que el vuelo para que el destello del estallido tape su final.
-  show.sparks.emit({ p, v, birth: show.now, life: flight * (crash ? 2 : 1.12), cut: crash ? flight : undefined, solid: false, color: mul(color, 4), size, trail: 0.42, segments: 5, turn: 2, ...air });
+  show.sparks.emit({ p, v, birth: show.now, life: flight * (crash ? 2 : 1.12), cut: crash ? flight : undefined, solid: false, color: mul(color, near ? 2.2 : 4), size, trail: near ? 0.2 : 0.42, segments: 5, turn: 2, ...air });
   for (let i = 0; i < 26; i++) {
     const at = (i / 26) * flight * 0.9;
     const q = positionAt(p, v, at, air);
     show.sparks.emit({ p: q, v: { x: rnd(-0.8, 0.8), y: rnd(-1, 1), z: rnd(-0.8, 0.8) }, birth: show.now + at, life: rnd(0.3, 0.8), color: mul(C.dorado, 2), color2: C.brasa, size: size * 0.35, drag: 1.5 });
   }
-  show.flare(p, mul(color, 3), 0.8, 0.08);
-  show.lights.flash({ x: p.x, y: p.y + 0.4, z: p.z }, color, 90, 0.35, show.now);
-  show.puffs(p, 3, { spread: 0.08, speed: 0.7, size: 0.18, grow: 0.4, alpha: 0.24, life: 3 });
-  show.timeline.at(show.now + flight, () => end(positionAt(p, v, flight, air)));
+  muzzle(show, p, dir, color, near);
+  show.timeline.at(show.now + flight, () => end(positionAt(p, v, flight, air), !!crash));
+}
+
+/** Bolita que se deshace en chispas de su color, sin estallido. */
+export function pop(show: Show, p: Vec, color: RGB, n: number) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * 7, y = rnd(-1, 1), r = Math.sqrt(1 - y * y), s = rnd(5, 9);
+    show.sparks.emit({ p, v: { x: Math.cos(a) * r * s, y: y * s, z: Math.sin(a) * r * s }, birth: show.now, life: rnd(0.5, 1), color: mul(color, 3.2), size: 0.13, drag: 2.2, gravity: 5, trail: 0.12, flicker: Flicker.Twinkle });
+  }
+  show.flare(p, mul(C.blanco, 3), 1.6, 0.1);
+  show.lights.burst(p, color, 0.55, 0.6, show.now);
+  show.audio.play('pop', p, { gain: 0.9, reach: 45, echo: 0.5 });
+  show.puffs(p, 2, { spread: 0.6, speed: 0.8, size: 0.9, grow: 0.5, alpha: 0.12, life: 3.5 });
 }
 
 /** Ejecuta los disparos en su momento; se detiene si se retira el artículo. */
@@ -197,16 +210,7 @@ export function candela(it: Item) {
     const from = it.world(0, 0.73, 0);
     const color = VIVID[(i * 3 + it.id) % VIVID.length];
     show.audio.play('shot', from, { gain: 0.95, rate: 1.1, reach: 18 });
-    comet(it, from, aim(it, shots[i].tilt), 27, 1.15, color, 0.2, (p) => {
-      for (let k = 0; k < (shots[i].finale ? 70 : 28); k++) {
-        const a = Math.random() * 7, y = rnd(-1, 1), r = Math.sqrt(1 - y * y), s = rnd(5, 9);
-        show.sparks.emit({ p, v: { x: Math.cos(a) * r * s, y: y * s, z: Math.sin(a) * r * s }, birth: show.now, life: rnd(0.5, 1), color: mul(color, 3.2), size: 0.13, drag: 2.2, gravity: 5, trail: 0.12, flicker: Flicker.Twinkle });
-      }
-      show.flare(p, mul(C.blanco, 3), 1.6, 0.1);
-      show.lights.burst(p, color, 0.55, 0.6, show.now);
-      show.audio.play('pop', p, { gain: 0.9, reach: 45, echo: 0.5 });
-      show.puffs(p, 2, { spread: 0.6, speed: 0.8, size: 0.9, grow: 0.5, alpha: 0.12, life: 3.5 });
-    });
+    comet(it, from, aim(it, shots[i].tilt), 27, 1.15, color, 0.2, (p) => pop(show, p, color, shots[i].finale ? 70 : 28));
   });
 }
 

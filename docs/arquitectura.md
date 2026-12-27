@@ -70,9 +70,17 @@ En la bahía se camina por encima del agua: `outside` (`core/ground.ts`) cierra 
 
 Con el dron en el aire hay dos posiciones: `show.eye` es la cámara (lo que se ve y se oye) y `show.body`, donde está parado el jugador. Los vecinos, los perros, el torito y los retos de distancia usan `show.body`.
 
+## Lo que se sostiene
+
+La varita y la bazuca (`HANDHELD`) son artículos normales que `game.wielded` tiene en las manos. `core/varita.ts` dice qué tiros salen y cuándo; `items/handheld.ts` los dispara. `Hands` pone el modelo frente a la cámara, con el culatazo que el artículo deja en `it.kick`, y `game` lo coloca ahí en cada cuadro. Los tiros salen de la boca del tubo, que queda abajo a la derecha, pero abren justo donde se mira: `aimAt` (`core/ballistics.ts`) calcula con qué velocidad lanzarlos contando gravedad y viento. `game.lower()` la suelta: con X, al volar el dron, al sentarse, al cambiar de lugar o al vaciarse. Avisan a los vecinos con `show.jolt`, que no deja zumbando los oídos como `show.blast`.
+
 ## Vecinos
 
 `core/characters.ts` dice quién es quién: nombre, carácter (`temper`) y frases por momento. `cast` los reparte y pone a los seis de siempre cerca de donde empieza el jugador. `world/looks.ts` los viste y `crowd.ts` decide qué hace cada carácter.
+
+`knocks` y `fallers` (`core/crowdRules.ts`) dicen qué tronido puede tirar a alguien y a cuántos; `sprawl`, qué tan en el suelo está en cada momento. `Neighbor.update` lo vuelve postura. Si algo encendido queda cerca, se para de inmediato.
+
+`hurls` dice qué tronido, de tan cerca, manda a alguien a volar; lo que despega sin tronar avisa con `show.gust`. `toss` calcula el vuelo completo antes de empezar y prueba varias direcciones hasta dar con una que no cruce paredes, balcones, agua ni gente. El vuelo termina justo donde empieza el sentón de `sprawl`. `fling.ts` lo junta con el lugar y sirve igual para el jugador: `flings` y `swept` dicen cuándo le toca y `Player.hurl` lo lleva.
 
 ## Hora y neblina
 
@@ -160,7 +168,7 @@ La banda del pueblo también sale del código: `core/villancicos.ts` tiene las n
 
 ## Lo que se guarda
 
-`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden, los retos cumplidos, las seis tortas, los shows guardados, la calidad del video y cómo se sostiene el celular. La canción y los videos no se guardan. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
+`localStorage`, clave `noche-de-luces`: volumen, sensibilidad, lugar, hora, clima, si los vecinos encienden, si el jugador sale volando, los retos cumplidos, las seis tortas, los tiros de la torta y de la varita, los shows guardados, la calidad del video y cómo se sostiene el celular. La canción y los videos no se guardan. Todo se revisa al leerlo, así que se pueden agregar campos sin romper lo guardado.
 
 ## Rendimiento
 

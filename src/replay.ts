@@ -20,7 +20,7 @@ const LEAD = 4;
 /** Pasos, clics y celular del jugador: vistos desde fuera solo confunden. */
 const PRIVATE = new Set(['step', 'crunch', 'click', 'beep']);
 
-interface Scene { eye: number[]; body: number[]; stage: Vec; sky: Vec | null; moods: number[]; /** Segundo en que va la canción. */ song: number | null }
+interface Scene { eye: number[]; body: number[]; stage: Vec; sky: Vec | null; moods: number[]; /** Segundo en que va la canción. */ song: number | null; /** Lo que dispara y tiene en las manos, y hacia qué altura apunta. */ holds: 'varita' | 'bazuca' | null; pitch: number }
 
 /** Graba el show mientras ocurre y lo repite desde varias cámaras, con el juego detenido. */
 export class Replay {
@@ -76,8 +76,8 @@ export class Replay {
       this.nodes.sample(now, this.roots);
       const { camera: c, player: p } = this;
       this.scenes.push(now, {
-        eye: [...c.position.toArray(), ...c.quaternion.toArray()], body: [p.pos.x, p.pos.y, p.pos.z, p.yaw],
-        stage: this.game.stage() ?? this.scenes.last?.stage ?? this.ahead(), sky: this.game.aloft(), moods: (show.place.moods ?? []).map((m) => m.value), song: show.audio.songTime,
+        eye: [...c.position.toArray(), ...c.quaternion.toArray()], body: [p.pos.x, p.ground + p.height, p.pos.z, p.yaw, p.soaring, p.flying ? 0 : p.seated],
+        stage: this.game.stage() ?? this.scenes.last?.stage ?? this.ahead(), sky: this.game.aloft(), moods: (show.place.moods ?? []).map((m) => m.value), song: show.audio.songTime, holds: this.game.wielding, pitch: p.pitch,
       });
       this.tune = show.audio.playing ?? this.tune;
       this.trim();
@@ -249,7 +249,7 @@ export class Replay {
     const k = n === s ? 0 : Math.min(1, Math.max(0, (t - this.scenes.times[i]) / (this.scenes.times[i + 1] - this.scenes.times[i])));
     show.place.moods?.forEach((m, j) => { m.value = s.moods[j]; });
     this.sing(s.song === null ? null : s.song + t - this.scenes.times[i]);
-    this.stand(s.body, n.body, k, dt);
+    this.stand(s.body, n.body, k, dt, s);
 
     if (t > this.shot.to) this.cutTo(t);
     if (this.shot.kind === 'tuya') {
@@ -275,15 +275,26 @@ export class Replay {
   }
 
   /** El jugador, visto desde fuera. */
-  private stand(a: number[], b: number[], k: number, dt: number) {
-    const { root, legs, arms } = this.me, mix = (i: number) => a[i] + (b[i] - a[i]) * k;
+  private stand(a: number[], b: number[], k: number, dt: number, { holds, pitch }: Scene) {
+    const { root, body, legs, arms } = this.me, mix = (i: number) => a[i] + (b[i] - a[i]) * k;
     root.visible = this.shot.kind !== 'tuya';
     root.position.set(mix(0), mix(1), mix(2));
     root.rotation.y = a[3] + Math.atan2(Math.sin(b[3] - a[3]), Math.cos(b[3] - a[3])) * k + Math.PI;
     const speed = Math.hypot(b[0] - a[0], b[2] - a[2]) / STEP, swing = Math.min(1, speed / 3);
     this.stride += Math.min(speed, 8) * dt * 3;
-    legs.forEach((l, i) => { l.rotation.x = Math.sin(this.stride + i * Math.PI) * 0.75 * swing; });
-    arms.forEach((m) => { m.shoulder.rotation.x = Math.sin(this.stride + (m.side > 0 ? 0 : Math.PI)) * 0.6 * swing; });
+    // Al terminar el vuelo su avance vuelve a cero: sin esto daría la maroma al revés.
+    const air = b[4] < a[4] ? a[4] + (1 - a[4]) * k : mix(4), sat = mix(5), up = air > 0 && air < 1 ? 1 : 0;
+    const turn = -Math.PI * 2 * air * air * (3 - 2 * air), HIP = 0.85;
+    body.rotation.x = turn - 0.3 * sat;
+    body.position.set(0, HIP * (1 - Math.cos(turn)) - 0.655 * sat, -HIP * Math.sin(turn) - 0.1 * sat);
+    legs.forEach((l, i) => { l.rotation.x = up ? Math.sin(air * 34 + i * Math.PI) * 0.6 : Math.sin(this.stride + i * Math.PI) * 0.75 * swing * (1 - sat) - 1.24 * sat; });
+    arms.forEach((m) => {
+      // Los brazos siguen a lo que sostiene: la varita con la derecha y la bazuca con los dos.
+      const busy = holds === 'bazuca' || (holds && m.side > 0);
+      m.shoulder.rotation.x = busy ? -1.35 - pitch : up ? -2.3 + 0.5 * Math.sin(air * 40) : Math.sin(this.stride + (m.side > 0 ? 0 : Math.PI)) * 0.6 * swing * (1 - sat) + 0.85 * sat;
+      m.shoulder.rotation.z = busy ? -m.side * 0.15 : 0;
+      m.elbow.rotation.x = busy ? -0.35 : 0;
+    });
   }
 
   private sound(e: SoundEvent) {

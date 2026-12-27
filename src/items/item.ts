@@ -9,8 +9,11 @@ import { type Cake } from '../core/cake';
 import { RACKS } from '../core/battery';
 import { type Caliber, CLASSIC, shellOf } from '../core/shells';
 import { TORTA_BOX, type TortaSize, USUAL } from '../core/torta';
-import { buildModel, dressCake, dressMortar, dressRack, dressTorta, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
+import { buildModel, dressCake, dressMortar, dressRack, dressTorta, dressVarita, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
 import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
+import { type VaritaSize, VARITAS } from '../core/varita';
+import { HANDHELD } from '../core/catalog';
+import { bazuca, varita } from './handheld';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
 import { barril, bateria, bomba, loadShell, matrioska } from './big';
@@ -30,7 +33,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   bengala: (it) => it.spend(),
   volcan, cohete, candela, torta, buscapies, trompo, cascada, puente, castillo, bote, cantoya, pinata, torito, barril, bomba, matrioska, bateria,
   paracaidas, silbador, tapete, humo, drones,
-  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos, castillon, pavoreal,
+  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos, castillon, pavoreal, varita, bazuca,
   tuya1: tuya, tuya2: tuya, tuya3: tuya, tuya4: tuya, tuya5: tuya, tuya6: tuya,
 };
 
@@ -62,12 +65,15 @@ export interface Make {
   rack?: number | null;
   /** Cuántos tiros, si es una torta de las de siempre. */
   shots?: TortaSize | null;
+  /** Cuántos tiros, si es una varita. */
+  wand?: VaritaSize | null;
 }
 
 export type State = 'idle' | 'fuse' | 'active' | 'spent';
 
 /** Cómo se llama, con lo que lo distingue de otros iguales. */
-export function nameOf(type: ItemType, { cake, caliber, rack, shots }: Make) {
+export function nameOf(type: ItemType, { cake, caliber, rack, shots, wand }: Make) {
+  if (type === 'varita') return `Varita de ${wand ?? VARITAS[0]} tiros`;
   if (type === 'torta') return `Torta de ${shots ?? USUAL} tiros`;
   if (type === 'bomba') return `Bomba de ${caliber ?? CLASSIC} pulgadas`;
   if (type === 'bateria') return `Batería de ${RACKS[rack ?? 0].tubes} en ${RACKS[rack ?? 0].way}`;
@@ -105,6 +111,12 @@ export class Item {
   shining = 0;
   /** En qué segundo del show programado luce; null si nadie lo programó. */
   cue: number | null = null;
+  /** Culatazo del último disparo, si se sostiene: empuja las manos y se apaga solo. */
+  kick = 0;
+  /** Lo soltaron antes de tiempo: ya no dispara más. */
+  quitting = false;
+  /** Aviso breve para quien lo sostiene. */
+  note = '';
   /** Movimiento mientras espera a que lo enciendan. */
   arrive: (() => void) | null = null;
   private curve: THREE.QuadraticBezierCurve3;
@@ -116,10 +128,11 @@ export class Item {
   readonly caliber: Caliber | null;
   readonly rack: number | null;
   readonly shots: TortaSize | null;
+  readonly wand: VaritaSize | null;
   /** Qué tan grande es respecto a su modelo. */
   readonly size: number;
 
-  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, { cake = null, caliber, rack, shots }: Make = {}) {
+  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, { cake = null, caliber, rack, shots, wand }: Make = {}) {
     const spec = SPECS[type];
     this.group.position.set(position.x, position.y, position.z);
     this.group.rotation.y = yaw;
@@ -127,6 +140,7 @@ export class Item {
     this.caliber = type === 'bomba' ? caliber ?? CLASSIC : null;
     this.rack = type === 'bateria' ? rack ?? 0 : null;
     this.shots = type === 'torta' ? shots ?? USUAL : null;
+    this.wand = type === 'varita' ? wand ?? VARITAS[0] : null;
     this.size = this.caliber ? shellOf(this.caliber).tube : this.shots ? TORTA_BOX[this.shots] : 1;
     this.group.scale.setScalar(this.size);
     this.group.add(buildModel(type));
@@ -136,6 +150,7 @@ export class Item {
     if (type === 'humo') paintCan(this.group, id);
     if (cake) dressCake(this.group, cake);
     if (this.shots) dressTorta(this.group, this.shots);
+    if (this.wand) dressVarita(this.group, this.wand);
     const a = new THREE.Vector3(...spec.fuseFrom);
     const b = new THREE.Vector3(...spec.fuseTo);
     const bow = Math.abs(a.y - b.y) > 1 ? 0 : 0.03;
@@ -189,10 +204,38 @@ export class Item {
     this.spin = rnd(9, 15);
   }
 
+  /** Sale de las manos: deja de disparar y cae a los pies. Lo que ya va volando sigue su camino. */
+  letGo(v: Vec) {
+    this.held = false;
+    this.quitting = true;
+    this.note = '';
+    if (this.state === 'fuse') {
+      this.hiss?.stop();
+      this.hiss = null;
+      this.fuse.visible = false;
+      this.spend();
+    }
+    const { x, y, z } = this.group.position, { world } = this.show, thick = this.type === 'bazuca' ? 0.1 : 0.04, body = new Body({ x, y, z }, v, thick, 0.25);
+    let last = this.show.now;
+    const until = last + 4;
+    this.spin = 4;
+    this.arrive = () => {
+      const { now } = this.show;
+      this.tumble(body, now - last);
+      last = now;
+      if (body.p.y < world.waterline + thick + 0.05 && world.water?.(body.p.x, body.p.z)) {
+        this.drown(body.p);
+        this.group.visible = false;
+        this.arrive = null;
+      } else if (now > until) this.arrive = null;
+    };
+  }
+
   /** Devuelve false cuando ya hay que retirarlo. */
   update(dt: number): boolean {
     if (this.gone) return false;
     this.arrive?.();
+    this.kick *= Math.exp(-dt * 13);
     const t = this.show.now - this.since;
     if (this.state === 'fuse') {
       if (this.body) {
@@ -250,7 +293,7 @@ export class Item {
     if (speed > 0.8) this.group.rotateX(this.spin * Math.min(1, speed / 6) * dt);
     else {
       // Ya casi quieto, se acomoda de costado.
-      const lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.id, this.type === 'petardo' || this.type === 'chapana' ? Math.PI / 2 : 0));
+      const lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.id, this.type === 'petardo' || this.type === 'chapana' || HANDHELD.includes(this.type) ? Math.PI / 2 : 0));
       this.group.quaternion.slerp(lying, 1 - Math.exp(-dt * 12));
     }
   }

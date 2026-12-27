@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RACK_SHELL, RACKS, rackShots, rackX } from '../core/battery';
+import { gustOf } from '../core/crowdRules';
 import { dolls, FLOAT, LAYERS, UNFOLD } from '../core/matrioska';
 import { barrelShots } from '../core/schedule';
 import { CLASSIC, shellOf } from '../core/shells';
@@ -38,7 +39,7 @@ export function barril(it: Item) {
 }
 
 /** Lo que hace la bomba allá arriba. `k` es su tamaño respecto a la de 8 pulgadas. Las luces con que cierra se apagan a media altura. */
-const SHELLS: ((show: Show, p: Vec, k: number, crackers: boolean) => void)[] = [
+export const SHELLS: ((show: Show, p: Vec, k: number, crackers: boolean) => void)[] = [
   // Una sola flor que tapa el cielo.
   (show, p, k, crackers) => show.burst(p, any(['crisantemo', 'peonia', 'sauce'] as const), 6.5 * k, undefined, undefined, { crackers, weep: true }),
   // Corona: anillo de color sobre un sauce dorado.
@@ -80,6 +81,7 @@ export function bomba(it: Item) {
     show.sparks.emit({ p: from, v: { x: Math.cos(a) * s, y: rnd(5, 17), z: Math.sin(a) * s }, birth: show.now, life: rnd(0.2, 0.7), color: mul(C.dorado, 4), color2: mul(C.brasa, 2), size: 0.03, drag: 3, trail: 0.05, segments: 2 });
   }
   show.blast(from, 0.9 * tube);
+  show.gust(from, gustOf(it.spec.scare * it.size));
   const shell = any(SHELLS), crackers = Math.random() < CRACKING;
   comet(it, from, dir, speed, flight, C.dorado, 0.4 * tube, (p) => shell(show, p, spread, crackers));
   // El mortero se recarga mucho antes de que se apague lo que lanzó, y la repetición no debe cortarlo.
@@ -120,6 +122,7 @@ export function matrioska(it: Item) {
   show.lights.flash({ x: from.x, y: from.y + 0.5, z: from.z }, C.naranja, 260, 0.3, show.now);
   show.puffs(from, 14, { spread: 0.14, speed: 1.6, size: 0.35, grow: 0.7, alpha: 0.3, life: 5 });
   show.blast(from, 0.9);
+  show.gust(from, gustOf(it.spec.scare));
   const hue = Math.floor(Math.random() * VIVID.length), colorOf = (family: number) => VIVID[(hue + family) % VIVID.length];
   comet(it, from, dir, speed, flight, C.dorado, 0.42, (p) => {
     show.burst(p, 'crisantemo', 2.4, C.dorado, C.plata);

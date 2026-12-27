@@ -30,6 +30,7 @@ Casi todo está en tablas con tipos: si falta un dato, `npm run check` dice cuá
 Según el caso:
 
 - Se avienta, y se suelta desde el dron: `THROWABLE` en `models.ts`.
+- Dispara mientras se sostiene: `HANDHELD` en `catalog.ts`, su efecto en `items/handheld.ts` y dónde queda respecto a los ojos en `HOLD` (`hands.ts`). El modelo apunta hacia arriba y su boca va a la altura `MUZZLE`.
 - Es largo y no cabe en un círculo: `footprintOf` en `models.ts`, como el tapete.
 - No lleva mecha: `electric` en su ficha, como los drones.
 - Lo que arde se mueve de donde está colocado: `it.focus`. Si está en el cielo sin estallar: `it.sky`, para que la repetición lo encuadre.
@@ -39,6 +40,7 @@ Según el caso:
 - Lo encienden los vecinos: `THEIRS` en `crowd.ts`; lo del Tío Beto, en `SHOWOFF`.
 - Tarda en lucir después de encenderse, como un cohete: sus segundos en `LEAD` de `core/conductor.ts`. Si es vistoso, su peso en `WEIGHT`.
 - Lanza varias piezas que vuelan cada una por su lado: `Flock` en `flock.ts` las mueve, las choca y apaga su sonido.
+- Empuja a los de junto al despegar: `show.gust` con `gustOf(it.spec.scare)`, como el cohete. Lo que truena con fuerza de 2 o más ya los empuja solo.
 - Suelta piezas fuera de su grupo: agrégalas a `it.extras`.
 
 La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonidos o movimiento de sus piezas.
@@ -50,6 +52,10 @@ En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existi
 ## Un tamaño de torta o una parte de su espectáculo
 
 En `src/core/torta.ts`: el tamaño en `TORTAS`, `TORTA_BOX` y `RECIPES`, y su envoltura en `TORTA_LOOK` (`items/models.ts`). Una parte nueva es una función de `ACTS`: cuántas tandas, cuántos tiros por tanda, hacia dónde salen, qué abren y de qué color. La suma de los tiros de una receta debe dar su tamaño; una prueba lo revisa. Conviene usar efectos que tarden en apagarse cuando hay pocos tiros, para que el cielo no se quede vacío.
+
+## Una varita de otros tiros
+
+En `src/core/varita.ts`: el tamaño en `VARITAS`, sus tubos en `VARITA_TUBES` y su ritmo en `PACE`; su envoltura en `VARITA_LOOK` (`items/models.ts`) y el tamaño de sus estallidos en `BLOOM` (`items/handheld.ts`). Una parte nueva de la bazuca va en `BAZUCA_PARTS` y `bazucaShots`.
 
 ## Una medida de bomba
 

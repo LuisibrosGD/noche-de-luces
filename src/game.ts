@@ -9,7 +9,8 @@ import { type Cake, STARTERS } from './core/cake';
 import { turnRack } from './core/battery';
 import { CALIBERS, type Caliber, CLASSIC, shellOf, turnCaliber } from './core/shells';
 import { TORTA_BOX, type TortaSize, turnTorta, USUAL } from './core/torta';
-import { isTuya, TUYAS, TYPES, type ItemType } from './core/catalog';
+import { turnVarita, VARITAS, type VaritaSize } from './core/varita';
+import { HANDHELD, handOnly, isTuya, TUYAS, TYPES, type ItemType } from './core/catalog';
 import type { Plan } from './core/plan';
 import { any } from './items/palette';
 import { buildModel, BULK, dressRack, footprintOf, isRocket, POST_X, rocketBody, SPECS, THROWABLE } from './items/models';
@@ -49,6 +50,8 @@ export class Game {
   private marker: THREE.Mesh;
   private spot: { p: THREE.Vector3; ok: boolean; taken: boolean } | null = null;
   private carried: Item | null = null;
+  /** Lo que dispara y se está sosteniendo. */
+  private wielded: Item | null = null;
   private target: Item | null = null;
   private linkFrom: Item | null = null;
   private holding = false;
@@ -75,6 +78,8 @@ export class Game {
   caliber: Caliber = CLASSIC;
   /** Tiros de la próxima torta. */
   shots: TortaSize = USUAL;
+  /** Tiros de la próxima varita. */
+  wand: VaritaSize = VARITAS[0];
   /** Modelo de la próxima batería, según `RACKS`. */
   private model = 0;
   get rack() { return this.model; }
@@ -125,6 +130,8 @@ export class Game {
   place() {
     if (this.remote) return this.letGo();
     if (this.stowed) return this.hud.toast('La pirotecnia está guardada: sácala con H');
+    if (this.wielded && (this.selected !== 'bengala' || this.wielding === 'bazuca')) return this.hud.toast(`Tienes la ${this.wielding} en las manos. Con X la sueltas`);
+    if (HANDHELD.includes(this.selected)) return this.wield();
     if (this.selected === 'bengala') {
       if (this.hands.lightSparkler()) this.show.audio.play('click', this.show.eye, { gain: 0.5 });
       return;
@@ -146,18 +153,19 @@ export class Game {
 
   /** Cómo quiere el jugador lo que coloque de ese tipo. */
   private make(type: ItemType): Make {
-    return { cake: isTuya(type) ? this.cakes[TUYAS.indexOf(type)] : null, caliber: this.caliber, rack: this.rack, shots: this.shots };
+    return { cake: isTuya(type) ? this.cakes[TUYAS.indexOf(type)] : null, caliber: this.caliber, rack: this.rack, shots: this.shots, wand: this.wand };
   }
 
   /** Cuánto crece o encoge lo elegido respecto a su modelo. */
   private get size() { return this.selected === 'bomba' ? shellOf(this.caliber).tube : this.selected === 'torta' ? TORTA_BOX[this.shots] : 1; }
 
-  /** Cambia las pulgadas de la próxima bomba, los tiros de la próxima torta o el modelo de la próxima batería; false si lo elegido no tiene opciones. */
+  /** Cambia las pulgadas de la próxima bomba, los tiros de la próxima torta o varita o el modelo de la próxima batería; false si lo elegido no tiene opciones. */
   resize(by: number) {
     if (this.remote) return false;
     if (this.selected === 'bomba') this.caliber = turnCaliber(this.caliber, by);
     else if (this.selected === 'bateria') this.rack = turnRack(this.rack, by);
     else if (this.selected === 'torta') this.shots = turnTorta(this.shots, by);
+    else if (this.selected === 'varita') this.wand = turnVarita(this.wand, by);
     else return false;
     this.show.audio.play('click', this.show.eye, { gain: 0.4, rate: 1.3 });
     return true;
@@ -218,6 +226,8 @@ export class Game {
     if (this.carried || this.remote) return;
     if (this.filming !== null) return this.hud.toast('Tienes el celular en la mano: guárdalo con G');
     if (this.stowed) return this.hud.toast('La pirotecnia está guardada: sácala con H');
+    if (this.wielded) return this.hud.toast(`Tienes la ${this.wielding} en las manos. Con X la sueltas`);
+    if (HANDHELD.includes(this.selected)) return this.wield();
     if (!THROWABLE.includes(this.selected)) return this.hud.toast('Ese no se avienta. Prueba con la paloma o la rata blanca');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
     const item = new Item(this.nextId++, this.selected, this.hands.grip().p, 0, this.show);
@@ -229,6 +239,37 @@ export class Game {
     this.started();
     this.show.audio.play('click', this.show.eye, { gain: 0.5 });
     this.carried = item;
+  }
+
+  /** Qué dispara lo que tiene en las manos, si algo. */
+  get wielding() { return (this.wielded?.type ?? null) as 'varita' | 'bazuca' | null; }
+
+  /** Toma la varita o la bazuca y la enciende; desde ahí dispara hacia donde se mire. */
+  private wield() {
+    if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
+    const type = this.selected as 'varita' | 'bazuca';
+    if (type === 'bazuca' && this.filming !== null) return this.hud.toast('La bazuca ocupa las dos manos. Guarda el celular con G');
+    if (type === 'bazuca') this.hands.dropSparkler();
+    this.linkFrom = null;
+    this.hold(false);
+    const { x, y, z } = this.camera.position, item = this.put(type, { x, y: y - 1, z }, this.player.yaw);
+    item.held = true;
+    this.wielded = item;
+    item.ignite();
+    this.chain = 0;
+    this.started();
+    this.show.audio.play('click', this.show.eye, { gain: 0.5 });
+  }
+
+  /** Suelta lo que dispara: ya vacío, o antes de tiempo. */
+  lower() {
+    const i = this.wielded;
+    this.wielded = null;
+    if (!i) return;
+    const d = this.show.gaze, own = this.player.velocity, flat = Math.hypot(d.x, d.z) || 1;
+    // Cae un paso adelante. Contra una pared se suelta desde el cuerpo, para que no quede del otro lado.
+    if (this.show.world.hit(this.camera.position, i.group.position)) i.group.position.copy(this.camera.position);
+    i.letGo({ x: (d.x / flat) * 1.1 + own.x, y: 0.4, z: (d.z / flat) * 1.1 + own.z });
   }
 
   /** Deja libre la mano izquierda y las uniones a medias, para sostener el celular. */
@@ -340,6 +381,13 @@ export class Game {
         continue;
       }
       const at = i.focus ?? i.group.position;
+      // Quien la sostiene puede apuntar bajo: los de enfrente se quitan del camino.
+      if (i === this.wielded) {
+        const { body: b, gaze: g } = this.show, flat = Math.hypot(g.x, g.z);
+        out.push({ x: b.x, z: b.z, r: i.spec.scare, y: b.y + 1.5 });
+        if (g.y < 0.3) for (const d of [3, 6, 9.5, 13.5]) out.push({ x: b.x + (g.x / flat) * d, z: b.z + (g.z / flat) * d, r: 1.6 + d * 0.13, y: b.y + 1.5 });
+        continue;
+      }
       out.push({ x: at.x, z: at.z, r: i.spec.scare * i.size, y: i.type === 'castillo' ? 4 : i.type === 'castillon' ? 6 : i.type in POST_X || i.type === 'torito' ? 1.9 : 0.6 });
     }
     return out;
@@ -353,7 +401,7 @@ export class Game {
   }
 
   link() {
-    if (this.filming !== null) return;
+    if (this.filming !== null || this.wielded) return;
     const t = this.target;
     if (!this.linkFrom) {
       if (t) this.linkFrom = t;
@@ -384,6 +432,7 @@ export class Game {
   }
 
   removeTarget() {
+    if (this.wielded) return this.lower();
     if (this.target) this.drop(this.target);
   }
 
@@ -407,6 +456,7 @@ export class Game {
     if (this.linkFrom === i) this.linkFrom = null;
     if (this.target === i) this.target = null;
     if (this.carried === i) this.carried = null;
+    if (this.wielded === i) this.wielded = null;
   }
 
   /** Mecha tendida en el suelo, con un poco de curva para que no parezca una regla. */
@@ -432,13 +482,19 @@ export class Game {
     const reach = !this.remote && this.holding && this.target ? this.target.tip() : null;
     this.player.crouch = !!reach;
     if (this.remote) this.hands.hide();
-    else this.hands.update(dt, reach, !!this.target, !!this.carried);
+    else this.hands.update(dt, reach, !!this.target, !!this.carried, this.wielded && { type: this.wielding!, kick: this.wielded.kick });
+    if (this.wielded) {
+      const { p, q } = this.hands.aiming();
+      this.wielded.carry(p, q);
+    }
     if (this.carried) {
       const { p, q } = this.hands.grip();
       this.carried.carry(p, q);
     }
 
     this.tend(dt);
+    // Se acabó: la vacía se tira y las manos quedan libres.
+    if (this.wielded?.state === 'spent') this.lower();
 
     if (this.carried && this.carried.state !== 'fuse') {
       this.carried.held = false;
@@ -483,17 +539,18 @@ export class Game {
     const eye = this.camera.position;
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     this.target = null;
+    this.spot = null;
     let best = this.remote ? 0.93 : 0.8;
     for (const i of this.items.values()) {
-      if (i.state !== 'idle') continue;
+      // Con las manos ocupadas no se enciende ni se coloca nada más.
+      if (i.state !== 'idle' || this.wielded) continue;
       const tip = i.tip();
       if (!this.remote && Math.hypot(tip.x - this.player.pos.x, tip.z - this.player.pos.z) > REACH) continue;
       const dot = tip.sub(eye).normalize().dot(dir);
       if (dot > best) { best = dot; this.target = i; }
     }
 
-    this.spot = null;
-    if (dir.y < -0.06 && !this.remote) {
+    if (dir.y < -0.06 && !this.remote && !this.wielded && !HANDHELD.includes(this.selected)) {
       const far = Math.min((eye.y - 0.05) / -dir.y, 60);
       const flat = Math.hypot(dir.x, dir.z) * far;
       const k = far * Math.min(1, (PLACE_REACH + SPECS[this.selected].room * this.size) / Math.max(flat, 0.001));
@@ -508,7 +565,7 @@ export class Game {
     }
 
     for (const [t, g] of this.ghosts) {
-      g.visible = t === this.selected && t !== 'bengala' && !this.stowed && this.filming === null && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
+      g.visible = t === this.selected && !handOnly(t) && !this.stowed && this.filming === null && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
       if (!g.visible) continue;
       g.position.copy(this.spot!.p);
       g.rotation.y = this.player.yaw;
@@ -588,6 +645,7 @@ export class Game {
         ? `${key('Clic derecho')} une las mechas`
         : `Camina hasta otro artículo y ${key('Clic derecho')} · suelta la mecha con ${key('Clic derecho')} al vacío`);
     }
+    if (this.wielded && this.filming === null) return this.hud.hint(this.wielded.state === 'fuse' ? `Apunta con la vista: ya va a disparar · ${key('X')} la suelta` : this.wielded.note);
     if (this.filming !== null) return this.hud.hint(t ? `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : 'encender'}` : this.filming, this.held / HOLD);
     if (t) {
       return this.hud.hint(
@@ -598,6 +656,9 @@ export class Game {
     if (this.stowed) return this.hud.hint('');
     const who = this.neighbor();
     if (who) return this.hud.hint(`${key('E')} saluda a ${who.name}`);
+    if (HANDHELD.includes(this.selected)) {
+      return this.hud.hint(`${key('Clic')} sujeta y enciende: ${nameOf(this.selected, this.make(this.selected))}${this.selected === 'varita' ? ` · ${key('C')} cambia los tiros` : ''}`);
+    }
     if (this.selected === 'bengala') {
       return this.hud.hint(this.hands.sparkling ? 'También enciende mechas: acércala a una' : `${key('Clic')} enciende la bengala`);
     }
