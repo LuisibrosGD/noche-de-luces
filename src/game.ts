@@ -8,6 +8,7 @@ import { flyCan } from './items/toys';
 import { type Cake, STARTERS } from './core/cake';
 import { turnRack } from './core/battery';
 import { CALIBERS, type Caliber, CLASSIC, shellOf, turnCaliber } from './core/shells';
+import { TORTA_BOX, type TortaSize, turnTorta, USUAL } from './core/torta';
 import { isTuya, TUYAS, TYPES, type ItemType } from './core/catalog';
 import type { Plan } from './core/plan';
 import { any } from './items/palette';
@@ -59,6 +60,8 @@ export class Game {
   private visited = new Set<string>();
   /** Desde el dron no se coloca nada: se deja caer lo que cabe en la mano y se enciende a cualquier distancia. */
   remote = false;
+  /** La pirotecnia está guardada: no se coloca ni se avienta y la vista queda libre, pero lo ya puesto se puede encender. */
+  stowed = false;
   /** Velocidad del dron, que hereda lo que se suelta. */
   momentum: () => { x: number; y: number; z: number } = () => ({ x: 0, y: 0, z: 0 });
   /** Vecino que el jugador tiene enfrente, y cómo saludarlo. */
@@ -68,6 +71,8 @@ export class Game {
   cakes: Cake[] = STARTERS;
   /** Pulgadas de la próxima bomba que coloque el jugador. */
   caliber: Caliber = CLASSIC;
+  /** Tiros de la próxima torta. */
+  shots: TortaSize = USUAL;
   /** Modelo de la próxima batería, según `RACKS`. */
   private model = 0;
   get rack() { return this.model; }
@@ -117,6 +122,7 @@ export class Game {
 
   place() {
     if (this.remote) return this.letGo();
+    if (this.stowed) return this.hud.toast('La pirotecnia está guardada: sácala con H');
     if (this.selected === 'bengala') {
       if (this.hands.lightSparkler()) this.show.audio.play('click', this.show.eye, { gain: 0.5 });
       return;
@@ -138,17 +144,18 @@ export class Game {
 
   /** Cómo quiere el jugador lo que coloque de ese tipo. */
   private make(type: ItemType): Make {
-    return { cake: isTuya(type) ? this.cakes[TUYAS.indexOf(type)] : null, caliber: this.caliber, rack: this.rack };
+    return { cake: isTuya(type) ? this.cakes[TUYAS.indexOf(type)] : null, caliber: this.caliber, rack: this.rack, shots: this.shots };
   }
 
   /** Cuánto crece o encoge lo elegido respecto a su modelo. */
-  private get size() { return this.selected === 'bomba' ? shellOf(this.caliber).tube : 1; }
+  private get size() { return this.selected === 'bomba' ? shellOf(this.caliber).tube : this.selected === 'torta' ? TORTA_BOX[this.shots] : 1; }
 
-  /** Cambia las pulgadas de la próxima bomba o el modelo de la próxima batería; false si lo elegido no tiene opciones. */
+  /** Cambia las pulgadas de la próxima bomba, los tiros de la próxima torta o el modelo de la próxima batería; false si lo elegido no tiene opciones. */
   resize(by: number) {
     if (this.remote) return false;
     if (this.selected === 'bomba') this.caliber = turnCaliber(this.caliber, by);
     else if (this.selected === 'bateria') this.rack = turnRack(this.rack, by);
+    else if (this.selected === 'torta') this.shots = turnTorta(this.shots, by);
     else return false;
     this.show.audio.play('click', this.show.eye, { gain: 0.4, rate: 1.3 });
     return true;
@@ -172,7 +179,7 @@ export class Game {
   layout(): Layout {
     const all = this.ready, at = new Map(all.map((i, n) => [i.id, n])), r = (v: number) => Math.round(v * 100) / 100;
     return {
-      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake, ...(i.caliber && { caliber: i.caliber }), ...(i.rack !== null && { rack: i.rack }) })),
+      items: all.map((i) => ({ type: i.type, x: r(i.group.position.x), z: r(i.group.position.z), yaw: r(i.group.rotation.y), cue: i.cue, cake: i.cake, ...(i.caliber && { caliber: i.caliber }), ...(i.rack !== null && { rack: i.rack }), ...(i.shots && { shots: i.shots }) })),
       links: this.net.links.flatMap((l) => (at.has(l.a) && at.has(l.b) ? [[at.get(l.a)!, at.get(l.b)!] as [number, number]] : [])),
     };
   }
@@ -207,6 +214,7 @@ export class Game {
   /** Enciende en la mano; la mecha ya corre. */
   grab() {
     if (this.carried || this.remote) return;
+    if (this.stowed) return this.hud.toast('La pirotecnia está guardada: sácala con H');
     if (!THROWABLE.includes(this.selected)) return this.hud.toast('Ese no se avienta. Prueba con la paloma o la rata blanca');
     if (this.items.size >= MAX_ITEMS) return this.hud.toast('Ya no cabe más: limpia con R');
     const item = new Item(this.nextId++, this.selected, this.hands.grip().p, 0, this.show);
@@ -263,7 +271,7 @@ export class Game {
   /** Un vecino coloca y enciende algo suyo. */
   lend(type: ItemType, x: number, z: number) {
     if (this.items.size >= MAX_ITEMS) return;
-    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show, { caliber: any(CALIBERS) });
+    const item = new Item(this.nextId++, type, { x, y: this.show.place.height(x, z), z }, Math.random() * 7, this.show, { caliber: any(CALIBERS), shots: any([16, 25, 25, 100]) });
     item.owner = 'vecino';
     this.items.set(item.id, item);
     this.world.add(item.group);
@@ -429,7 +437,8 @@ export class Game {
     this.player.extra = [...this.items.values()].flatMap((i) => {
       const { x, z } = i.group.position;
       if (i.rack !== null) return this.footprint(i.type, i.group.position, i.group.rotation.y, i.rack).map((p) => ({ x0: p.x - 0.16, x1: p.x + 0.16, z0: p.z - 0.16, z1: p.z + 0.16 }));
-      const wide = (BULK[i.type] ?? 0) * i.size;
+      // Las tortas chicas se brincan; las grandes ya no.
+      const wide = (i.shots && i.shots >= 100 ? 0.2 : BULK[i.type] ?? 0) * i.size;
       if (wide) return [{ x0: x - wide, x1: x + wide, z0: z - wide, z1: z + wide }];
       const post = POST_X[i.type];
       if (!post) return [];
@@ -488,7 +497,7 @@ export class Game {
     }
 
     for (const [t, g] of this.ghosts) {
-      g.visible = t === this.selected && t !== 'bengala' && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
+      g.visible = t === this.selected && t !== 'bengala' && !this.stowed && !!this.spot && !this.spot.taken && !this.target && !this.linkFrom;
       if (!g.visible) continue;
       g.position.copy(this.spot!.p);
       g.rotation.y = this.player.yaw;
@@ -570,10 +579,11 @@ export class Game {
     }
     if (t) {
       return this.hud.hint(
-        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake || t.caliber || t.rack !== null ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
+        `Mantén ${key('E')} para ${t.spec.electric ? 'que despeguen' : `encender${t.cake || t.caliber || t.shots || t.rack !== null ? `: ${t.name}` : ''}`} · ${key('Clic derecho')} une su mecha · ${key('X')} lo quita`,
         this.held / HOLD,
       );
     }
+    if (this.stowed) return this.hud.hint('');
     const who = this.neighbor();
     if (who) return this.hud.hint(`${key('E')} saluda a ${who.name}`);
     if (this.selected === 'bengala') {
@@ -582,7 +592,8 @@ export class Game {
     if (this.spot?.taken) return this.hud.hint('Acércate para encenderlo');
     const toss = THROWABLE.includes(this.selected) ? `Mantén ${key('F')} para encender y aventar` : '';
     const put = this.spot ? `${key('Clic')} coloca: ${nameOf(this.selected, this.make(this.selected))}` : '';
-    const size = this.selected === 'bomba' ? `${key('C')} cambia el tamaño` : this.selected === 'bateria' ? `${key('C')} cambia los tubos` : '';
+    const options: Partial<Record<ItemType, string>> = { bomba: 'el tamaño', bateria: 'los tubos', torta: 'los tiros' };
+    const what = options[this.selected], size = what ? `${key('C')} cambia ${what}` : '';
     this.hud.hint([put, size, toss].filter(Boolean).join(' · '));
   }
 

@@ -19,6 +19,7 @@ import { isTuya, Picker, TUYAS, type ItemType } from './core/catalog';
 import { readCake, STARTERS } from './core/cake';
 import { readRack } from './core/battery';
 import { readCaliber } from './core/shells';
+import { readTorta } from './core/torta';
 import { autoCues, decodePlan, type Plan } from './core/plan';
 import { CakesPanel } from './panels/cakes';
 import { Sheets, type SheetId } from './panels/dom';
@@ -176,6 +177,8 @@ function boot() {
   ui.nameBomb(game.caliber);
   game.rack = readRack(saved.rack);
   ui.nameRack(game.rack);
+  game.shots = readTorta(saved.shots);
+  ui.nameTorta(game.shots);
   film.quality = saved.quality === 1080 ? 1080 : 720;
   const shows = readSaved(saved.shows);
   ui.goals(goals);
@@ -190,7 +193,7 @@ function boot() {
     try {
       localStorage.setItem('noche-de-luces', JSON.stringify({
         volume: +ui.volume.value, sense: +ui.sense.value, hosts: ui.hosts.checked,
-        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shows, quality: film.quality,
+        place: place.id, weather: weather.kind, hour: daylight.kind, goals: goals.list, places: game.places, cakes: game.cakes, caliber: game.caliber, rack: game.rack, shots: game.shots, shows, quality: film.quality,
       }));
     } catch { /* sin almacenamiento, solo no se recuerda */ }
   };
@@ -236,6 +239,10 @@ function boot() {
     ui.select(t);
   };
   pick(picker.selected);
+  const stow = (on: boolean) => {
+    game.stowed = on;
+    ui.stow(on);
+  };
 
   ui.showMenu(true, false);
 
@@ -546,14 +553,19 @@ function boot() {
     else if (e.code === 'KeyF') { if (drone.flying) game.place(); else game.grab(); }
     else if (e.code === 'KeyQ') game.link();
     else if (e.code === 'KeyV') watch();
+    else if (e.code === 'KeyH' && !drone.flying) {
+      stow(!game.stowed);
+      ui.toast(game.stowed ? 'Vista libre. Con H vuelves a sacar la pirotecnia' : 'Listo para colocar');
+    }
     else if (e.code === 'KeyZ') sit();
     else if (e.code === 'KeyB') openSheet('cakes');
     else if (e.code === 'KeyM') openSheet('music');
     else if (e.code === 'KeyT') ui.toggleGoals();
     else if (e.code === 'KeyC') {
-      if (!game.resize(e.shiftKey ? -1 : 1)) return;
+      if ((game.stowed && !drone.flying) || !game.resize(e.shiftKey ? -1 : 1)) return;
       ui.nameBomb(game.caliber);
       ui.nameRack(game.rack);
+      ui.nameTorta(game.shots);
       applySettings();
     }
     else if (e.code === 'KeyX') game.removeTarget();
@@ -562,11 +574,16 @@ function boot() {
       game.clear();
       crowd.hush();
     }
-    else if (e.code === 'Tab') pick(picker.turn(e.shiftKey ? -1 : 1));
+    else if (e.code === 'Tab') {
+      stow(false);
+      pick(picker.turn(e.shiftKey ? -1 : 1));
+    }
     else {
       const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
-      if (n) pick(picker.number(+n));
-      else player.key(e.code, true);
+      if (n) {
+        stow(false);
+        pick(picker.number(+n));
+      } else player.key(e.code, true);
     }
   });
   addEventListener('keyup', (e) => {
@@ -575,7 +592,8 @@ function boot() {
     player.key(e.code, false);
   });
   addEventListener('wheel', (e) => {
-    if (mode === 'play' && e.deltaY) pick(picker.step(Math.sign(e.deltaY)));
+    // Guardada no se ve qué se elige, y la rueda se mueve sin querer.
+    if (mode === 'play' && e.deltaY && (!game.stowed || drone.flying)) pick(picker.step(Math.sign(e.deltaY)));
   }, { passive: true });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {

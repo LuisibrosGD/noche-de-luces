@@ -1,62 +1,16 @@
 import * as THREE from 'three';
 import type { Vec } from '../core/ballistics';
 import { avellanaShots, BEE_GROUND, beeAt, beeSwarm, lloronaShots, SALUTE, saluteAt } from '../core/schedule';
-import type { LoopHandle } from '../engine/audio';
 import { Flicker, type RGB } from '../engine/sparks';
 import { WIND } from '../engine/trajectory';
 import { bang, thunder } from './effects';
 import type { Item } from './item';
+import { Flock, share, weep } from './flock';
 import { avellanaX, SALUTE_LENGTH, scorch } from './models';
 import { any, C, mul, rnd, VIVID } from './palette';
 import type { BurstKind } from './show';
 
 const up = new THREE.Vector3(0, 1, 0);
-
-interface Flyer {
-  /** Dónde va a los `t` segundos de salir. */
-  where: (t: number) => THREE.Vector3;
-  life: number;
-  loop?: LoopHandle;
-  /** Lo que deja en este cuadro; `step` es lo que avanzó. */
-  draw: (p: THREE.Vector3, step: THREE.Vector3, dt: number, t: number) => void;
-  end: (p: THREE.Vector3) => void;
-}
-
-/** Lo que un artículo tiene volando: cada pieza sigue su camino hasta que se acaba o choca. */
-class Flock {
-  private flying: (Flyer & { born: number; prev: THREE.Vector3 })[] = [];
-
-  constructor(private it: Item) {
-    it.stopEffect = () => {
-      this.flying.forEach((f) => f.loop?.stop());
-      this.flying = [];
-    };
-  }
-
-  get busy() { return this.flying.length > 0; }
-
-  add(f: Flyer) { this.flying.push({ ...f, born: this.it.show.now, prev: f.where(0) }); }
-
-  update(dt: number) {
-    const { show } = this.it;
-    this.flying = this.flying.filter((f) => {
-      const t = show.now - f.born, p = f.where(Math.min(t, f.life));
-      const crash = t > 0.08 && show.world.hit(f.prev, p, true);
-      if (crash || t >= f.life) {
-        f.loop?.stop();
-        f.end(crash ? f.prev : p);
-        return false;
-      }
-      f.loop?.move(p.clone());
-      f.draw(p, p.clone().sub(f.prev), dt, t);
-      f.prev = p;
-      return true;
-    });
-  }
-}
-
-/** Cuántas chispas tocan en este cuadro si salen `perSecond`. */
-const share = (perSecond: number, dt: number) => Math.floor(perSecond * dt + Math.random());
 
 /** Torta que llora: cada tiro sube gimiendo, con una cola blanca que gotea, y revienta en colores. */
 export function llorona(it: Item) {
@@ -70,37 +24,8 @@ export function llorona(it: Item) {
       const { tilt, finale, crackers } = shots[i], color = VIVID[(i * 3 + it.id) % VIVID.length];
       const from = it.world(((i % 5) - 2) * 0.074, 0.28, (Math.floor(i / 5) - 2) * 0.074);
       const dir = new THREE.Vector3(Math.sin(tilt), Math.cos(tilt), rnd(-0.05, 0.05)).normalize().applyQuaternion(it.group.quaternion);
-      const phase = rnd(0, 7), wind = { ...WIND }, life = rnd(2.35, 2.6);
       show.audio.play('thump', from, { gain: 0.9, rate: 1.25, reach: 20, echo: 0.4 });
-      show.flare(from, mul(C.plata, 3), 0.8, 0.08);
-      show.lights.flash({ x: from.x, y: from.y + 0.4, z: from.z }, C.plata, 80, 0.3, show.now);
-      show.puffs(from, 3, { spread: 0.08, speed: 0.7, size: 0.18, grow: 0.4, alpha: 0.24, life: 3 });
-      flock.add({
-        life,
-        // La toma dura 2.9 s: más rápido, se acabaría antes de reventar.
-        loop: show.audio.loop('wail', from, finale ? 0.36 : 0.55, rnd(0.96, 1.05), 42),
-        where: (s) => {
-          const sway = 0.5 * Math.min(1, s);
-          return from.clone().addScaledVector(dir, 37 * s - 7 * s * s)
-            .add(new THREE.Vector3(Math.sin(s * 9 + phase) * sway + wind.x * s * s * 0.3, 0, Math.cos(s * 7 + phase) * sway + wind.z * s * s * 0.3));
-        },
-        draw: (p, step, d) => {
-          for (let k = share(300, d); k > 0; k--) {
-            const back = Math.random();
-            show.sparks.emit({
-              p: p.clone().addScaledVector(step, -back), v: { x: rnd(-0.5, 0.5), y: rnd(-1.8, 0.4), z: rnd(-0.5, 0.5) }, birth: show.now - back * d,
-              life: rnd(0.6, 1.5), color: mul(C.plata, 2.8), color2: mul(C.azul, 1.1), size: 0.13, drag: 1.5, gravity: 2.2, turn: 0.7,
-            });
-          }
-          // Las lágrimas: pocas, gordas y lentas.
-          for (let k = share(13, d); k > 0; k--) {
-            show.sparks.emit({ p, v: { x: rnd(-1.2, 1.2), y: rnd(0, 3), z: rnd(-1.2, 1.2) }, birth: show.now, life: rnd(1.8, 2.8), color: mul(C.plata, 3.2), color2: mul(C.turquesa, 1.6), size: 0.2, drag: 0.9, gravity: 4.5, trail: 0.22, segments: 3 });
-          }
-          show.flare(p, mul(C.plata, 3), 0.65, 0.035);
-          show.lights.glow(p, C.plata, 60);
-        },
-        end: (p) => show.burst(p, finale ? 'llanto' : any(['peonia', 'crisantemo', 'anillo'] as BurstKind[]), finale ? 0.62 : 0.4, color, undefined, { crackers }),
-      });
+      weep(flock, show, from, dir, finale ? 0.36 : 0.55, (p) => show.burst(p, finale ? 'llanto' : any(['peonia', 'crisantemo', 'anillo'] as BurstKind[]), finale ? 0.62 : 0.4, color, undefined, { crackers }));
     }
     flock.update(dt);
     if (i >= shots.length && !flock.busy) it.spend();

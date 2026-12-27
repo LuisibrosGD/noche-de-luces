@@ -100,6 +100,12 @@ Al repetir, `show.now` se detiene. Cada pieza guarda cómo estaba (`stash`), se 
 
 Qué tiros llevan crackers antes del final lo decide `sprinkle` (`core/schedule.ts`), que reparte uno por tramo y nunca dos seguidos. En el final van todos: `readCake` pone `todos` en la tercera parte aunque la receta diga otra cosa. Los dibuja `show.crackers`, que también usa el efecto crepitante. Los enlaces de la versión 1 son de antes de los crackers y solo los llevan en el final.
 
+## Tortas de 16 a 200 tiros
+
+`core/torta.ts` tiene los tamaños (`TORTAS`), las partes que sabe hacer una torta (`ACTS`) y cuáles lleva cada una (`RECIPES`). `tortaShots` las vuelve tiros con la misma forma que los de una torta propia, así que las dos usan el mismo efecto. `weeping` dice en cuántas de sus partes tranquilas (`quiet`) sube llorando una tanda sí y una no; ese vuelo es `weep` (`items/flock.ts`), el mismo de la llorona. El artículo guarda sus tiros en `it.shots`, que en el enlace van en el sexto dato; sin él, es la de 25. Al repartir un show sobre una canción, `arrange` acomoda primero las de 100 y 200 para que terminen con ella.
+
+El pavo real saca sus tiempos de `core/pavo.ts` y arma su efecto (`items/pavo.ts`) con piezas de otros: el chorro del volcán (`spout`), el vuelo de la llorona con menos fuerza (`weep`) y el tronido de `mamarata`. Sus tiros bajos no usan `show.burst`, que está hecho para verse a cincuenta metros: abren con `low`, más chico.
+
 ## Bombas por pulgadas
 
 `shellOf` (`core/shells.ts`) da lo que cambia con la medida: altura, tiempo de subida, tamaño del estallido y del mortero. La de 8 es la de referencia y la que toman los enlaces viejos. El artículo guarda sus pulgadas en `it.caliber` y su escala en `it.size`; `it.room` es el espacio que ocupa ya con esa escala. El mortero se recarga antes de que se apague lo que lanzó: `it.shining` dice hasta cuándo luce, para que la repetición no lo corte. Sus luces se piden con `weep`: `sink` (`core/shells.ts`) le da a cada una la gravedad que la deja a media altura entre donde se apagaría una de la llorona y los techos. En el enlace van en el sexto dato, el mismo que en una torta es su receta.

@@ -32,22 +32,6 @@ function crackle(shots: Shot[], some: Set<number>) {
   shots.forEach((s, i) => { s.crackers = s.finale || some.has(i); });
 }
 
-/** 25 tiros: uno a uno, luego en abanico y al final una ráfaga de cinco. */
-export function cakeShots(r: Rng): Shot[] {
-  const shots: Shot[] = [];
-  let at = 0.2;
-  for (let i = 0; i < 25; i++) {
-    const fan = i >= 10;
-    const finale = i >= 20;
-    const tilt = fan ? ((i % 5) - 2) * 0.17 : range(r, -0.06, 0.06);
-    shots.push({ at, tilt, finale });
-    at += finale ? 0.12 : fan ? (i % 5 === 4 ? 1.3 : 0.38) : range(r, 0.95, 1.25);
-    if (i === 19) at += 0.7;
-  }
-  crackle(shots, sprinkle(r, 20, 4));
-  return shots;
-}
-
 export interface BarrelShot { at: number; tilt: number; /** Hacia qué lado se inclina, en radianes. */ turn: number }
 
 /** Cien cohetes casi juntos: dos se adelantan, sale la avalancha y cuatro rezagados cierran. */

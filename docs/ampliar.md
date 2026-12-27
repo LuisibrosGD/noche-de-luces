@@ -38,7 +38,7 @@ Según el caso:
 - Se puede volver a usar: `it.reload()` en vez de `it.spend()`, como la bomba en `big.ts`.
 - Lo encienden los vecinos: `THEIRS` en `crowd.ts`; lo del Tío Beto, en `SHOWOFF`.
 - Tarda en lucir después de encenderse, como un cohete: sus segundos en `LEAD` de `core/conductor.ts`. Si es vistoso, su peso en `WEIGHT`.
-- Lanza varias piezas que vuelan cada una por su lado: `Flock` en `peru.ts` las mueve, las choca y apaga su sonido.
+- Lanza varias piezas que vuelan cada una por su lado: `Flock` en `flock.ts` las mueve, las choca y apaga su sonido.
 - Suelta piezas fuera de su grupo: agrégalas a `it.extras`.
 
 La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonidos o movimiento de sus piezas.
@@ -46,6 +46,10 @@ La repetición lo graba solo, siempre que se vea por chispas, humo, luces, sonid
 ## Una opción para las tortas propias
 
 En `src/core/cake.ts`: un efecto en `EFFECTS`, un color en `COLORS` (debe existir en `palette.ts`), una dirección en `AIMS` y `tilt`, un ritmo en `PACES` y `GAP`, o una manera de repartir los crackers en `CRACKERS` y `cakeSchedule`. El taller lo muestra solo; el dibujo de muestra está en `panels/cakes.ts`. No cambies el nombre interno de una opción ya publicada: está en las tortas guardadas y en los enlaces.
+
+## Un tamaño de torta o una parte de su espectáculo
+
+En `src/core/torta.ts`: el tamaño en `TORTAS`, `TORTA_BOX` y `RECIPES`, y su envoltura en `TORTA_LOOK` (`items/models.ts`). Una parte nueva es una función de `ACTS`: cuántas tandas, cuántos tiros por tanda, hacia dónde salen, qué abren y de qué color. La suma de los tiros de una receta debe dar su tamaño; una prueba lo revisa. Conviene usar efectos que tarden en apagarse cuando hay pocos tiros, para que el cielo no se quede vacío.
 
 ## Una medida de bomba
 

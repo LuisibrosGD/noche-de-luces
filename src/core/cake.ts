@@ -27,7 +27,7 @@ export const STAGE_NAMES = ['Inicio', 'Medio', 'Final'] as const;
 export const MAX_SHOTS = 20;
 export const NAME_MAX = 16;
 
-export interface CakeShot { at: number; tilt: number; effect: EffectId; color: ColorId; /** El que lo acompaña, si se eligió más de uno. */ second: ColorId; scale: number; crackers: boolean }
+export interface CakeShot { at: number; tilt: number; effect: EffectId; color: ColorId; /** El que lo acompaña, si se eligió más de uno. */ second: ColorId; scale: number; crackers: boolean; /** Sube llorando, como los de la llorona. */ weeps?: boolean }
 
 const GAP: Record<PaceId, number> = { lento: 1.5, parejo: 0.85, rapido: 0.34, golpe: 0.05 };
 const SCALE: Record<SizeId, number> = { chico: 0.28, mediano: 0.45, grande: 0.8 };

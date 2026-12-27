@@ -2,9 +2,10 @@ import { type Cake, cleanName, readCake, STARTERS } from './cake';
 import { isTuya, TYPES, type ItemType } from './catalog';
 import { readRack } from './battery';
 import { type Caliber, readCaliber } from './shells';
+import { readTorta, type TortaSize } from './torta';
 
 /** Un artículo colocado: dónde, hacia dónde mira y en qué segundo del show luce. */
-export interface PlanItem { type: ItemType; x: number; z: number; yaw: number; cue: number | null; cake: Cake | null; /** Pulgadas, solo en las bombas. */ caliber?: Caliber; /** Cuál de `RACKS`, solo en las baterías. */ rack?: number }
+export interface PlanItem { type: ItemType; x: number; z: number; yaw: number; cue: number | null; cake: Cake | null; /** Pulgadas, solo en las bombas. */ caliber?: Caliber; /** Cuál de `RACKS`, solo en las baterías. */ rack?: number; /** Cuántos tiros, solo en las tortas de siempre. */ shots?: TortaSize }
 /** Todo lo necesario para volver a armar un show en otra computadora. */
 export interface Plan {
   name: string; place: string; hour: string; weather: string;
@@ -26,9 +27,10 @@ export function pack(p: Plan): unknown[] {
   const cakes: string[] = [];
   const items = p.items.map((i) => {
     const row: unknown[] = [i.type, cm(i.x), cm(i.z), cm(i.yaw), i.cue === null ? -1 : cm(i.cue)];
-    // El sexto dato es la receta de una torta, las pulgadas de una bomba o el modelo de una batería.
+    // El sexto dato es la receta de una torta propia, los tiros de una normal, las pulgadas de una bomba o el modelo de una batería.
     if (i.type === 'bomba') row.push(readCaliber(i.caliber));
     if (i.type === 'bateria') row.push(readRack(i.rack));
+    if (i.type === 'torta') row.push(readTorta(i.shots));
     if (i.cake) {
       const c = JSON.stringify([i.cake.name, ...i.cake.stages.map((s) => [s.shots, s.effect, s.colors, s.aim, s.pace, s.size, s.crackers])]);
       if (!cakes.includes(c)) cakes.push(c);
@@ -65,6 +67,7 @@ export function unpack(v: unknown): Plan | null {
       cake: isTuya(t) ? (cakes[extra as number] ?? STARTERS[0]) : null,
       ...(t === 'bomba' && { caliber: readCaliber(extra) }),
       ...(t === 'bateria' && { rack: readRack(extra) }),
+      ...(t === 'torta' && { shots: readTorta(extra) }),
     });
   });
   if (!items.length) return null;

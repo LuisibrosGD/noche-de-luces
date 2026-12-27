@@ -4,7 +4,7 @@ export const GROUPS = {
   aire: ['cohete', 'paracaidas', 'silbador', 'candela', 'torta', 'cantoya'],
   mano: ['petardo', 'bengala', 'paloma', 'buscapies'],
   especiales: ['castillo', 'pinata', 'torito', 'barril', 'bomba', 'matrioska', 'bateria', 'drones'],
-  peru: ['llorona', 'avellanas', 'abejitas', 'rata', 'mamarata', 'chapana', 'camaretazos', 'castillon'],
+  peru: ['llorona', 'avellanas', 'abejitas', 'rata', 'mamarata', 'chapana', 'camaretazos', 'castillon', 'pavoreal'],
   tuyas: ['tuya1', 'tuya2', 'tuya3', 'tuya4', 'tuya5', 'tuya6'],
 } as const;
 

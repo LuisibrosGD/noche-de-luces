@@ -6,7 +6,7 @@ import { arrange, Conductor, findBeats, leadOf } from '../src/core/conductor';
 import { autoCues, decodePlan, encodePlan, pack, unpack, type Plan } from '../src/core/plan';
 import { seeded } from '../src/core/random';
 import { CALIBERS, CLASSIC, readCaliber, shellOf, sink, turnCaliber } from '../src/core/shells';
-import { cakeShots, lloronaShots } from '../src/core/schedule';
+import { lloronaShots } from '../src/core/schedule';
 
 describe('tortas propias', () => {
   it('hay una de ejemplo por cada lugar de la barra, y todas ya son válidas', () => {
@@ -36,10 +36,9 @@ describe('tortas propias', () => {
   });
   it('el final truena entero en crackers, aunque la receta diga otra cosa', () => {
     for (let seed = 0; seed < 40; seed++) {
-      for (const [shots, early] of [[cakeShots(seeded(seed)), 5], [lloronaShots(seeded(seed)), 4]] as const) {
-        expect(shots.filter((s) => s.finale).every((s) => s.crackers)).toBe(true);
-        expect(shots.filter((s) => !s.finale && s.crackers)).toHaveLength(early);
-      }
+      const shots = lloronaShots(seeded(seed));
+      expect(shots.filter((s) => s.finale).every((s) => s.crackers)).toBe(true);
+      expect(shots.filter((s) => !s.finale && s.crackers)).toHaveLength(4);
     }
     for (const c of STARTERS) {
       const quiet = readCake({ stages: c.stages.map((s) => ({ ...s, crackers: 'no' })) }, c), n = quiet.stages[2].shots;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { totalShots, type Cake } from '../core/cake';
+import type { TortaSize } from '../core/torta';
 import { isTuya, TUYAS, type ItemType, type TuyaId } from '../core/catalog';
 import { rackLean, RACKS, rackX } from '../core/battery';
 import { SALUTE } from '../core/schedule';
@@ -69,7 +70,7 @@ export const SPECS: Record<ItemType, Spec> = {
   volcan: { name: 'Volcán', fuse: 3, fuseFrom: [0, 0.3, 0], fuseTo: [0.09, 0.38, 0.03], room: 0.14, scare: 3.6 },
   cohete: { name: 'Cohete', fuse: 3.4, fuseFrom: [0.03, 0.55, 0], fuseTo: [0.15, 0.44, 0.04], room: 0.12, scare: 3 },
   candela: { name: 'Candela romana', fuse: 3.4, fuseFrom: [0, 0.72, 0], fuseTo: [0.12, 0.76, 0.03], room: 0.14, scare: 3 },
-  torta: { name: 'Torta de 25 tiros', fuse: 4.6, fuseFrom: [0.2, 0.09, 0.08], fuseTo: [0.37, 0.04, 0.16], room: 0.3, scare: 4 },
+  torta: { name: 'Torta de tiros', fuse: 4.6, fuseFrom: [0.2, 0.09, 0.08], fuseTo: [0.37, 0.04, 0.16], room: 0.3, scare: 4 },
   buscapies: { name: 'Buscapiés', fuse: 2.6, fuseFrom: [0, 0.03, 0.09], fuseTo: [0.03, 0.06, 0.18], room: 0.12, scare: 4 },
   trompo: { name: 'Trompo', fuse: 2.6, fuseFrom: [0.06, 0.045, 0], fuseTo: [0.14, 0.07, 0.04], room: 0.14, scare: 3 },
   paloma: { name: 'Paloma', fuse: 3.8, fuseFrom: [0, 0.04, 0.08], fuseTo: [0.03, 0.08, 0.17], room: 0.14, scare: 7 },
@@ -94,6 +95,7 @@ export const SPECS: Record<ItemType, Spec> = {
   avellanas: { name: 'Docena de avellanas', fuse: 3.8, fuseFrom: [0.7, 0.3, 0], fuseTo: [0.86, 0.16, 0.08], room: 0.8, scare: 4 },
   abejitas: { name: 'Abejitas', fuse: 2.8, fuseFrom: [0.2, 0.03, 0], fuseTo: [0.36, 0.05, 0.08], room: 0.34, scare: 3.4 },
   rata: { name: 'Rata blanca', fuse: 3, fuseFrom: [0.075, 0.035, 0], fuseTo: [0.19, 0.05, 0.05], room: 0.12, scare: 5.5 },
+  pavoreal: { name: 'Pavo real', fuse: 4.4, fuseFrom: [0.05, 0.38, 0.03], fuseTo: [0.26, 0.2, 0.16], room: 0.34, scare: 8 },
   mamarata: { name: 'Mamá rata', fuse: 5.5, fuseFrom: [0.21, 0.1, 0], fuseTo: [0.5, 0.13, 0.12], room: 0.3, scare: 10 },
   chapana: { name: 'Chapana', fuse: 3.4, fuseFrom: [0, 0.2, 0], fuseTo: [0.08, 0.27, 0.03], room: 0.12, scare: 6 },
   camaretazos: { name: 'Salva de 21 camaretazos', fuse: 4, fuseFrom: [0, 0.06, 0.1], fuseTo: [0.05, 0.07, 0.36], room: 0.25, scare: 5 },
@@ -447,6 +449,66 @@ function matryoshka(g: THREE.Group, m: ReturnType<typeof materials>) {
   lid.add(half([[0.222, 0], [0.205, 0.08], [0.168, 0.17], [0.176, 0.27], [0.15, 0.37], [0.085, 0.43], [0.001, 0.45]], scarf));
   g.add(half([[0.17, 0], [0.212, 0.1], [0.232, 0.24], [0.224, 0.4]], apron), lid);
   g.add(mesh(new THREE.CircleGeometry(0.215, 32).rotateX(-Math.PI / 2), m.tube, 0, 0.36));
+}
+
+/** Una pluma con su ojo, de la raíz `(x, y)` hacia `a`. */
+function plume(g: CanvasRenderingContext2D, x: number, y: number, a: number, length: number, k: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.strokeStyle = '#c8a53a';
+  g.lineWidth = 5 * k;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(0, -length);
+  g.stroke();
+  for (const [rx, ry, c, up] of [[34, 48, '#1f9a4c', 0], [26, 36, '#d9a72c', 2], [19, 26, '#17a7b0', 5], [11, 15, '#1a1f7a', 9]] as const) {
+    g.fillStyle = c;
+    g.beginPath();
+    g.ellipse(0, -length + up * k, rx * k, ry * k, 0, 0, 7);
+    g.fill();
+  }
+  g.restore();
+}
+
+/** Volcán con la cola de cartón abierta por detrás y la cabeza al frente. */
+function peacock(g: THREE.Group, m: ReturnType<typeof materials>) {
+  const skin = mat({ map: canvasTexture(512, 256, (c, w, h) => {
+    const sky = c.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#1b46c8');
+    sky.addColorStop(1, '#0b7a6a');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, w, h);
+    // Escamas de pluma, en hileras alternadas.
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 17; x++) {
+      c.strokeStyle = y % 2 ? 'rgba(255,214,90,.75)' : 'rgba(90,255,220,.6)';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc((x + (y % 2) / 2) * 32, y * 30, 15, 0, Math.PI);
+      c.stroke();
+    }
+  }), roughness: 0.45 });
+  const fan = canvasTexture(1024, 512, (c, w, h) => {
+    c.fillStyle = '#0d5c3a';
+    c.fillRect(0, 0, w, h);
+    for (const [length, n, k, off] of [[440, 13, 1.05, 0], [320, 11, 0.95, 0.5], [205, 8, 0.8, 0]] as const)
+      for (let i = 0; i < n; i++) plume(c, w / 2, h - 4, ((i + off + 0.5) / n - 0.5) * (Math.PI - 0.16), length, k);
+  });
+  const half = new THREE.CircleGeometry(0.42, 40, 0, Math.PI), { position: at, uv } = half.attributes;
+  for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 + at.getX(i) / 0.84, at.getY(i) / 0.42);
+  const tail = mesh(half, mat({ map: fan, side: THREE.DoubleSide, roughness: 0.7 }), 0, 0.06, -0.075);
+  tail.rotation.x = -0.12;
+  g.add(tail, mesh(new THREE.CylinderGeometry(0.034, 0.125, 0.38, 26), [skin, m.clay, m.paper], 0, 0.2), mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.016, 26), m.paper, 0, 0.008));
+  const blue = mat({ color: 0x1b46c8, roughness: 0.4 });
+  const neck = mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.13, 0.08), new THREE.Vector3(0, 0.2, 0.2), new THREE.Vector3(0, 0.29, 0.135)), 14, 0.02, 10), blue);
+  const beak = mesh(new THREE.ConeGeometry(0.011, 0.036, 8).rotateX(Math.PI / 2), m.foil, 0, 0.293, 0.178);
+  g.add(neck, mesh(new THREE.SphereGeometry(0.031, 16, 12), blue, 0, 0.297, 0.137), beak);
+  for (const s of [-1, 1]) g.add(mesh(new THREE.SphereGeometry(0.0085, 10, 8), m.paper, s * 0.025, 0.306, 0.152), mesh(new THREE.SphereGeometry(0.005, 8, 6), m.tube, s * 0.03, 0.307, 0.157));
+  for (const s of [-1, 0, 1]) {
+    const crest = mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 0.045, 5).translate(0, 0.022, 0), m.foil, s * 0.006, 0.322, 0.13);
+    crest.rotation.z = -s * 0.4;
+    g.add(crest, mesh(new THREE.SphereGeometry(0.007, 8, 6), skin, s * 0.024, 0.366 - Math.abs(s) * 0.004, 0.13));
+  }
 }
 
 const bands = new Map<number, THREE.Material>();
@@ -846,19 +908,39 @@ export function dressCake(g: THREE.Group, cake: Cake) {
   }
   const box = g.getObjectByName('caja') as THREE.Mesh;
   box.material = [wrap, wrap, m.foil, m.paper, wrap, wrap];
-  const total = totalShots(cake), r = Math.min(0.03, (0.36 / Math.ceil(Math.sqrt(total))) * 0.42);
+  g.add(mouths(totalShots(cake)));
+}
+
+/** Las bocas de los tubos, vistas desde arriba. */
+function mouths(total: number) {
+  const m = M(), r = Math.min(0.03, (0.36 / Math.ceil(Math.sqrt(total))) * 0.42);
   const tubes = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, 0.014, 12), m.tube, total), at = new THREE.Matrix4();
   for (let i = 0; i < total; i++) {
     const p = cakeTube(i, total);
     tubes.setMatrixAt(i, at.makeTranslation(p.x, 0.243, p.z));
   }
-  g.add(tubes);
+  return tubes;
+}
+
+const TORTA_LOOK: Record<TortaSize, [[string, string], string, Draw]> = {
+  16: [['#0c6b4f', '#0a3a5c'], '#fff06a', rays('rgba(120,255,170,.28)')],
+  25: [['#14285e', '#6b1476'], '#ffe25a', rays('rgba(255,110,60,.4)')],
+  100: [['#c4161c', '#7d0a14'], '#ffffff', stars('rgba(255,255,255,.55)', 26)],
+  200: [['#1a1030', '#a8480c'], '#ffd84a', rays('rgba(255,190,40,.45)')],
+};
+/** Caja con sus tiros en grande, para reconocer cada torta de lejos. */
+export function dressTorta(g: THREE.Group, shots: TortaSize) {
+  const m = M(), key = `torta ${shots}`, [paper, ink, draw] = TORTA_LOOK[shots];
+  let wrap = wraps.get(key);
+  if (!wrap) wraps.set(key, (wrap = mat({ map: label(1024, 256, paper, `${shots} TIROS`, ink, draw) })));
+  (g.getObjectByName('caja') as THREE.Mesh).material = [wrap, wrap, m.foil, m.paper, wrap, wrap];
+  g.add(mouths(shots));
 }
 
 export function buildModel(type: ItemType): THREE.Group {
   const m = M();
   const g = new THREE.Group();
-  if (isTuya(type)) {
+  if (isTuya(type) || type === 'torta') {
     const box = mesh(new THREE.BoxGeometry(0.4, 0.24, 0.4), [m.cake, m.cake, m.foil, m.paper, m.cake, m.cake], 0, 0.12);
     box.name = 'caja';
     g.add(box);
@@ -899,13 +981,6 @@ export function buildModel(type: ItemType): THREE.Group {
       g.add(mesh(new THREE.CylinderGeometry(0.122, 0.122, 0.012, 20), m.sand, 0, 0.2));
       g.add(mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.64, 16).rotateY(-Math.PI / 2), [m.candle, m.tube, m.paper], 0, 0.4));
       break;
-    case 'torta': {
-      g.add(mesh(new THREE.BoxGeometry(0.4, 0.24, 0.4), [m.cake, m.cake, m.foil, m.paper, m.cake, m.cake], 0, 0.12));
-      for (let i = 0; i < 25; i++) {
-        g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.014, 12), m.tube, ((i % 5) - 2) * 0.074, 0.243, (Math.floor(i / 5) - 2) * 0.074));
-      }
-      break;
-    }
     case 'buscapies': {
       const tube = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.17, 14).rotateY(-Math.PI / 2).rotateX(Math.PI / 2), [m.runner, m.clay, m.paper], 0, 0.022);
       g.add(tube, mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.3, 5).rotateX(Math.PI / 2), m.stick, 0.021, 0.012, 0.07));
@@ -1055,6 +1130,9 @@ export function buildModel(type: ItemType): THREE.Group {
       break;
     case 'rata':
       rat(g, m, 0.032, 0.15, m.rat);
+      break;
+    case 'pavoreal':
+      peacock(g, m);
       break;
     case 'mamarata':
       rat(g, m, 0.1, 0.42, m.bigRat);

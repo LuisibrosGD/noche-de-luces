@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { positionAt } from '../src/core/ballistics';
 import { FuseNetwork } from '../src/core/fuseNetwork';
-import { cakeShots, candleShots } from '../src/core/schedule';
+import { candleShots } from '../src/core/schedule';
 import { blastEffect, soundDelay } from '../src/core/hearing';
 import { Timeline } from '../src/core/timeline';
 import { seeded } from '../src/core/random';
@@ -97,12 +97,6 @@ describe('orden de disparos', () => {
     const s = candleShots(seeded(1));
     expect(s.length).toBe(8);
     for (let i = 1; i < s.length; i++) expect(s[i].at - s[i - 1].at).toBeGreaterThan(1);
-  });
-  it('la torta tira 25 en orden y cierra con ráfaga', () => {
-    const s = cakeShots(seeded(1));
-    expect(s.length).toBe(25);
-    for (let i = 1; i < s.length; i++) expect(s[i].at).toBeGreaterThan(s[i - 1].at);
-    expect(s[24].at - s[20].at).toBeLessThan(s[4].at - s[0].at);
   });
 });
 

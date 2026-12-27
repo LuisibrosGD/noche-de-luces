@@ -1,5 +1,6 @@
 import { arrange } from '../core/conductor';
 import { SHOW_MAX } from '../core/plan';
+import { tortaSeconds } from '../core/torta';
 import type { Game } from '../game';
 import type { Item } from '../items/item';
 import { readSong, type Showtime } from '../showtime';
@@ -36,7 +37,7 @@ export class MusicPanel {
     el('song-play').onclick = () => { if (this.player.paused) this.listen(this.head); else this.halt(); };
     el('cue-auto').onclick = () => {
       const free = this.items.filter((i) => !this.fused.has(i.id));
-      const cues = arrange(free.map((i) => ({ id: i.id, type: i.type })), this.showtime.song?.beats ?? [], this.length(free.length));
+      const cues = arrange(free.map((i) => ({ id: i.id, type: i.type, ...(i.shots && i.shots >= 100 && { lasts: tortaSeconds(i.shots) }) })), this.showtime.song?.beats ?? [], this.length(free.length));
       for (const i of this.items) i.cue = cues.get(i.id) ?? null;
       this.show();
     };

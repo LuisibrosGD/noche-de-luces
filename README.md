@@ -12,15 +12,16 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 |---|---|
 | W A S D, Shift | Caminar, correr |
 | Espacio | Saltar |
-| Tab, 1 a 8 o rueda | Cambiar de categoría, elegir pirotecnia |
+| Tab, 1 a 9 o rueda | Cambiar de categoría, elegir pirotecnia |
 | Clic | Colocar en el suelo |
+| H | Guardar la pirotecnia y dejar la vista libre; otra vez, sacarla |
 | E (mantener) | Encender la mecha; frente a un vecino, saludarlo |
 | F (mantener y soltar) | Encender en la mano y aventar |
 | Clic derecho | Unir mechas para armar un show |
 | X, R | Quitar uno, limpiar todo |
 | P | Volar el dron: W hacia donde miras, Espacio sube, Q baja, Shift acelera; con clic sueltas lo que se puede aventar |
 | V | Ver la repetición de tu show; clic cambia de cámara y G la guarda en video |
-| C | Cambiar las pulgadas de la bomba o los tubos de la batería |
+| C | Cambiar los tiros de la torta, las pulgadas de la bomba o los tubos de la batería |
 | Z | Modo relajado: te sientas y el show sigue solo |
 | B | Armar tus tortas |
 | M | Show con música |
@@ -29,10 +30,10 @@ También puedes descargar [`Noche de Luces.html`](Noche%20de%20Luces.html) y abr
 ## Pirotecnia
 
 - **Suelo:** volcán, trompo, cascada, cascada de puente de 30 metros, tapete de cuetes, humo de colores y bote volador.
-- **Aire:** cohete, cohete con paracaídas, cometas silbadores, candela romana, torta y globo de Cantoya.
+- **Aire:** cohete, cohete con paracaídas, cometas silbadores, candela romana, torta de 16, 25, 100 o 200 tiros y globo de Cantoya.
 - **Mano:** petardo, bengala, paloma y buscapiés.
 - **Especiales:** castillo de feria, piñata con cohetes, torito, barril de cien cohetes, bomba de feria de 3 a 12 pulgadas, bomba matrioska, batería de 5 o 10 morteros y show de cien drones.
-- **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana, salva de 21 camaretazos y castillo andino.
+- **Perú:** la llorona, avellanas, abejitas, rata blanca, mamá rata, chapana, salva de 21 camaretazos, castillo andino y pavo real.
 - **Tuyas:** seis tortas que armas tú: tiros, efectos, colores, dirección, ritmo, crackers y nombre.
 
 ## Además

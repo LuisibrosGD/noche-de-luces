@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { positionAt, type Vec } from '../core/ballistics';
-import { cakeSchedule, STARTERS } from '../core/cake';
-import { cakeShots, candleShots } from '../core/schedule';
+import { cakeSchedule, type CakeShot, STARTERS } from '../core/cake';
+import { tortaShots, USUAL } from '../core/torta';
+import { candleShots } from '../core/schedule';
 import { Flicker, type RGB } from '../engine/sparks';
 import { WIND } from '../engine/trajectory';
+import { Flock, weep } from './flock';
 import type { Item } from './item';
 import { cakeTube, scorch, shreds } from './models';
 import { any, C, mul, rnd, VIVID } from './palette';
@@ -57,35 +59,36 @@ export function volcan(it: Item) {
   it.group.add(scorch(0.9));
   const hiss = show.audio.loop('fountain', p, 0.95, 0.9, 9);
   it.stopEffect = () => hiss.stop();
-  let debt = 0;
   it.effect = (t, dt) => {
     if (t > LIFE) return it.spend();
     // Arranca tímido, se mantiene y da un último chorro antes de morir.
     const power = Math.min(1, 0.25 + t / 2.2) * (t > LIFE - 3.4 ? 1.3 : 1) * Math.min(1, (LIFE - t) / 0.9);
-    const late = t > LIFE * 0.42;
     hiss.level(power);
-    debt += 520 * power * dt;
-    for (; debt >= 1; debt--) {
-      const a = Math.random() * 7;
-      const spread = Math.abs(rnd(-1, 1) * rnd(0, 1)) * 0.3;
-      const s = rnd(5.2, 9.8) * (0.45 + 0.6 * power);
-      const colored = late && Math.random() < 0.45;
-      const crackle = t > LIFE - 6 && Math.random() < 0.3;
-      show.sparks.emit({
-        p, v: { x: Math.cos(a) * Math.sin(spread) * s, y: Math.cos(spread) * s, z: Math.sin(a) * Math.sin(spread) * s },
-        birth: show.now - Math.random() * dt, life: rnd(0.7, 1.6), color: colored ? mul(main, 1.5) : mul(C.dorado, 1.35),
-        color2: colored ? mul(main, 1.3) : mul(C.brasa, 1.5), size: crackle ? 0.036 : 0.02, drag: 0.7, gravity: 9.2,
-        trail: 0.075, segments: 2, flicker: crackle ? Flicker.Strobe : Flicker.None, turn: 0.6,
-      });
-    }
-    const light: RGB = late ? [(main[0] + 1) / 2, (main[1] + 0.6) / 2, (main[2] + 0.2) / 2] : C.dorado;
-    show.lights.glow({ x: p.x, y: p.y + 1.5 * power, z: p.z }, light, 62 * power * rnd(0.78, 1.1));
-    show.flare({ x: p.x, y: p.y + 0.08, z: p.z }, mul(C.dorado, 0.9 * power), 0.32 * rnd(0.8, 1.1), 0.04);
-    if (Math.random() < 14 * dt) {
-      show.smoke.emit({ p: { x: p.x, y: p.y + rnd(0.3, 2.4) * power, z: p.z }, v: { x: rnd(-0.3, 0.3), y: 1.3, z: rnd(-0.3, 0.3) }, birth: show.now, life: 5, size: 0.35, grow: 0.42, alpha: 0.15 });
-    }
+    spout(show, p, { power, dt, color: main, mix: t > LIFE * 0.42 ? 0.45 : 0, crackle: t > LIFE - 6 ? 0.3 : 0 });
     if (t > LIFE - 6 && Math.random() < 1.6 * dt) show.audio.play('crackle', p, { gain: 0.35, reach: 14, echo: 0.2 });
   };
+}
+
+/** El chorro de un volcán en este cuadro. `mix` es qué parte sale de `color` y no dorada; `crackle`, qué parte parpadea. */
+export function spout(show: Show, p: Vec, { power, dt, color, mix, crackle = 0 }: { power: number; dt: number; color: RGB; mix: number; crackle?: number }) {
+  for (let i = Math.floor(520 * power * dt + Math.random()); i > 0; i--) {
+    const a = Math.random() * 7;
+    const spread = Math.abs(rnd(-1, 1) * rnd(0, 1)) * 0.3;
+    const s = rnd(5.2, 9.8) * (0.45 + 0.6 * power);
+    const colored = Math.random() < mix, blink = Math.random() < crackle;
+    show.sparks.emit({
+      p, v: { x: Math.cos(a) * Math.sin(spread) * s, y: Math.cos(spread) * s, z: Math.sin(a) * Math.sin(spread) * s },
+      birth: show.now - Math.random() * dt, life: rnd(0.7, 1.6), color: colored ? mul(color, 1.5) : mul(C.dorado, 1.35),
+      color2: colored ? mul(color, 1.3) : mul(C.brasa, 1.5), size: blink ? 0.036 : 0.02, drag: 0.7, gravity: 9.2,
+      trail: 0.075, segments: 2, flicker: blink ? Flicker.Strobe : Flicker.None, turn: 0.6,
+    });
+  }
+  const light: RGB = mix ? [(color[0] + 1) / 2, (color[1] + 0.6) / 2, (color[2] + 0.2) / 2] : C.dorado;
+  show.lights.glow({ x: p.x, y: p.y + 1.5 * power, z: p.z }, mix > 0.5 ? color : light, 62 * power * rnd(0.78, 1.1));
+  show.flare({ x: p.x, y: p.y + 0.08, z: p.z }, mul(C.dorado, 0.9 * power), 0.32 * rnd(0.8, 1.1), 0.04);
+  if (Math.random() < 14 * dt) {
+    show.smoke.emit({ p: { x: p.x, y: p.y + rnd(0.3, 2.4) * power, z: p.z }, v: { x: rnd(-0.3, 0.3), y: 1.3, z: rnd(-0.3, 0.3) }, birth: show.now, life: 5, size: 0.35, grow: 0.42, alpha: 0.15 });
+  }
 }
 
 export function cohete(it: Item) {
@@ -207,32 +210,28 @@ export function candela(it: Item) {
   });
 }
 
-export function torta(it: Item) {
-  const { show } = it;
-  const shots = cakeShots(Math.random);
-  it.group.add(scorch(1.2));
-  fire(it, shots, (i) => {
-    const from = it.world(((i % 5) - 2) * 0.074, 0.25, (Math.floor(i / 5) - 2) * 0.074);
-    const { tilt, finale, crackers } = shots[i];
-    const color = finale ? C.dorado : VIVID[(i * 5 + it.id) % VIVID.length];
-    show.audio.play('thump', from, { gain: 1.25, reach: 24, echo: 0.5 });
-    show.blast(from, 0.25);
-    comet(it, from, aim(it, tilt), rnd(47, 51), rnd(1.4, 1.55), color, 0.28, (p) =>
-      show.burst(p, finale ? 'sauce' : any(['peonia', 'crisantemo', 'anillo', 'palmera'] as const), finale ? 0.55 : 0.42, color, undefined, { crackers }));
-  });
-}
+/** Torta de 16 a 200 tiros. */
+export const torta = (it: Item) => cake(it, tortaShots(it.shots ?? USUAL, Math.random));
 
 /** Torta armada por el jugador: dispara su receta. */
-export function tuya(it: Item) {
+export const tuya = (it: Item) => cake(it, cakeSchedule(it.cake ?? STARTERS[0], Math.random));
+
+function cake(it: Item, shots: CakeShot[]) {
   const { show } = it;
-  const shots = cakeSchedule(it.cake ?? STARTERS[0], Math.random);
+  const flock = new Flock(it);
   it.group.add(scorch(1.2));
-  fire(it, shots, (i) => {
-    const { tilt, effect, scale, crackers, ...s } = shots[i], tube = cakeTube(i, shots.length);
+  let i = 0;
+  it.effect = (t, dt) => {
+    while (i < shots.length && t >= shots[i].at) shoot(i++);
+    flock.update(dt);
+    if (i >= shots.length && !flock.busy) it.spend();
+  };
+  const shoot = (i: number) => {
+    const { tilt, effect, scale, crackers, weeps, ...s } = shots[i], tube = cakeTube(i, shots.length);
     const from = it.world(tube.x, 0.25, tube.z), color = C[s.color];
     show.audio.play('thump', from, { gain: 0.95 + 0.6 * scale, rate: 1.2 - 0.35 * scale, reach: 24, echo: 0.5 });
     show.blast(from, 0.25);
-    comet(it, from, aim(it, tilt), rnd(47, 51), rnd(1.4, 1.55), color, 0.2 + 0.16 * scale, (p) => {
+    const open = (p: Vec) => {
       if (effect !== 'cometa') return show.burst(p, effect, scale, color, C[s.second], { crackers: crackers || effect === 'crepitante' });
       if (crackers) show.crackers(p, scale * 0.6, 0.35);
       // Solo el cometa: se deshace en unas cuantas chispas, sin estallar.
@@ -241,6 +240,9 @@ export function tuya(it: Item) {
         show.sparks.emit({ p, v: { x: Math.cos(a) * r * v, y: y * v, z: Math.sin(a) * r * v }, birth: show.now, life: rnd(0.5, 1.1), color: mul(color, 2.6), size: 0.13, drag: 1.6, gravity: 5, flicker: Flicker.Twinkle });
       }
       show.lights.burst(p, color, 0.3, 0.5, show.now);
-    });
-  });
+    };
+    // Más fuerte que en la llorona, porque aquí compite con otros estallidos. Los que lloran juntos bajan la voz, para que no griten.
+    if (weeps) weep(flock, show, from, aim(it, tilt), flock.busy ? 0.8 : 1.1, open);
+    else comet(it, from, aim(it, tilt), rnd(47, 51), rnd(1.4, 1.55), color, 0.2 + 0.16 * scale, open);
+  };
 }

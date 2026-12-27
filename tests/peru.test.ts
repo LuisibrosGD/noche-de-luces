@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { avellanaShots, BEE_GROUND, beeAt, beeSwarm, lloronaShots, SALUTE, saluteAt } from '../src/core/schedule';
+import { FAN, PAVO, pavoShow } from '../src/core/pavo';
 import { seeded } from '../src/core/random';
 
 describe('pirotecnia peruana', () => {
@@ -11,6 +12,36 @@ describe('pirotecnia peruana', () => {
     expect(end).toHaveLength(5);
     // Un llanto dura cerca de dos segundos y medio: al final se enciman.
     expect(end[4].at - end[0].at).toBeLessThan(0.6);
+  });
+  it('el pavo real mezcla cinco tiros de torta con seis de llorona, después de los crackers y antes de tronar', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const { shots, salvo, boom } = pavoShow(seeded(seed)), cake = shots.filter((s) => !s.weeps);
+      expect(cake).toHaveLength(5);
+      expect(shots).toHaveLength(11);
+      expect(shots[0].at).toBeGreaterThan(PAVO.crackle);
+      for (let i = 1; i < 11; i++) expect(shots[i].at).toBeGreaterThan(shots[i - 1].at);
+      // Cada torta sale acompañada de una llorona.
+      for (const c of cake) expect(shots.some((s) => s.weeps && s.at > c.at && s.at - c.at < 0.4)).toBe(true);
+      // La descarga va después de los tiros y se alcanza a ver antes del trueno.
+      expect(salvo - shots[10].at).toBeGreaterThan(1.5);
+      expect(boom - salvo).toBeGreaterThan(2.5);
+      for (const s of shots) expect(boom - s.at).toBeGreaterThan(4);
+      for (const s of shots.filter((x) => !x.high)) expect(Math.abs(s.tilt)).toBeGreaterThan(0.6);
+    }
+  });
+  it('la mitad de las tortas del pavo real va al suelo, y ninguna llorona', () => {
+    expect(FAN).toHaveLength(5);
+    for (let seed = 0; seed < 200; seed++) {
+      const { shots } = pavoShow(seeded(seed));
+      expect(shots.filter((s) => s.ground).length + FAN.filter((s) => s.ground).length).toBe(5);
+      expect(shots.some((s) => s.ground && (s.weeps || s.high))).toBe(false);
+    }
+  });
+  it('en uno de cada diez pavos reales se escapa un tiro al cielo, y solo uno', () => {
+    const loose = Array.from({ length: 5000 }, (_, seed) => pavoShow(seeded(seed)).shots.filter((s) => s.high).length);
+    expect(Math.max(...loose)).toBe(1);
+    expect(loose.filter(Boolean).length / 5000).toBeCloseTo(0.1, 1);
+    expect(loose.filter(Boolean).length / 5000).toBeGreaterThan(0.08);
   });
   it('las avellanas son una docena y cada vez salen más seguidas', () => {
     const s = avellanaShots(seeded(6));

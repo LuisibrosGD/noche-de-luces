@@ -46,6 +46,7 @@ export const LOOK: Record<ItemType, [string, string]> = {
   avellanas: ['Avellanas', icon('<path d="M4 23h24M6 23v6M26 23v6"/><path d="M9 29V9M14 29V9M19 29V9M24 26V5"/><path d="M7.500 9h3v6h-3zM12.500 9h3v6h-3zM17.500 9h3v6h-3zM22.500 3h3v6h-3z"/>')],
   abejitas: ['Abejitas', icon('<ellipse cx="16" cy="19" rx="5" ry="7"/><path d="M11.500 16h9M11 20h10M13 24.500h6"/><path d="M12 15C6 14 3 10 5 8s7 1 8 5M20 15c6-1 9-5 7-7s-7 1-8 5M14 12l-2-4M18 12l2-4"/>')],
   rata: ['Rata', icon('<path d="M10 14h12v9H10zM10 14c-3 0-6 3-7 5.500 1 2 4 3.500 7 3.500M22 18c4 0 3-6 7-6"/><circle cx="10.500" cy="12" r="2.300"/><path d="M7.500 18v0M13 23v2M19 23v2"/>')],
+  pavoreal: ['Pavo real', icon('<path d="M13.500 29c0-5-.500-9 .500-12 .400-1.300 3.600-1.300 4 0 1 3 .500 7 .500 12zM11 29h10"/><path d="M13 21C7 21 3 17 3 12c0-5 6-9 13-9s13 4 13 9c0 5-4 9-10 9"/><circle cx="7.500" cy="13" r="1.500"/><circle cx="11.500" cy="8" r="1.500"/><circle cx="20.500" cy="8" r="1.500"/><circle cx="24.500" cy="13" r="1.500"/><path d="M16 12v2"/>')],
   mamarata: ['Mamá rata', icon('<path d="M10 9h15v16H10zM10 9c-4 1-7 5-8 9 1 4 4 6 8 7M25 17c3 0 2-5 5-5"/><circle cx="11" cy="7" r="3.500"/><path d="M6.500 15v0M13 25v3M22 25v3"/><path d="M17.500 12v6M17.500 21.500v0" stroke-width="2.600"/>')],
   chapana: ['Chapana', icon('<path d="M12 9c-4 4-4 11 0 15h8c4-4 4-11 0-15z"/><path d="M12 9 9 4l4 2 3-3 3 3 4-2-3 5zM12 24l-2 5h12l-2-5M12 9h8M12 24h8M16 11v11M13 13c-1 2-1 5 0 7M19 13c1 2 1 5 0 7"/>')],
   camaretazos: ['Camaretas', icon('<path d="M3 29h26M5 20h5v9H5zM13.500 20h5v9h-5zM22 20h5v9h-5z"/><path d="M7.500 16v-5M4.500 13l-1-2M10.500 13l1-2M16 16V6M13 10l-2-3M19 10l2-3M24.500 17v-3"/>')],
@@ -84,7 +85,7 @@ export class Ui implements Hud, Billboard {
   constructor() {
     const slot = (t: ItemType, i: number) =>
       `<div class="slot${THROWABLE.includes(t) ? ' light' : ''}" data-t="${t}"><b>${i + 1}</b>${LOOK[t][1]}<span>${LOOK[t][0]}</span></div>`;
-    el('bar').innerHTML = `<div class="tabs"><kbd>Tab</kbd>${GROUP_IDS.map((g) => `<span data-g="${g}">${GROUP_NAMES[g]}</span>`).join('')}</div>`
+    el('bar').innerHTML = `<div class="tabs"><kbd>Tab</kbd>${GROUP_IDS.map((g) => `<span data-g="${g}">${GROUP_NAMES[g]}</span>`).join('')}<kbd>H</kbd><em>Guardar</em></div>`
       + GROUP_IDS.map((g) => `<div class="group" data-g="${g}">${GROUPS[g].map(slot).join('')}</div>`).join('');
   }
 
@@ -95,6 +96,9 @@ export class Ui implements Hud, Billboard {
 
   /** Pone en la barra las pulgadas de la próxima bomba. */
   nameBomb(caliber: number) { document.querySelector('.slot[data-t="bomba"] span')!.textContent = `Bomba ${caliber}"`; }
+
+  /** Pone en la barra los tiros de la próxima torta. */
+  nameTorta(shots: number) { document.querySelector('.slot[data-t="torta"] span')!.textContent = `Torta ${shots}`; }
 
   /** Pone en la barra cómo tira la próxima batería. */
   nameRack(rack: number) {
@@ -153,6 +157,9 @@ export class Ui implements Hud, Billboard {
     el('lead').textContent = text ?? 'La noche es tuya y la pirotecnia no se acaba.';
     this.play.textContent = text === null ? 'Empezar' : 'Ver el show';
   }
+
+  /** Con la pirotecnia guardada no se ve la barra. */
+  stow(on: boolean) { el('bar').classList.toggle('stowed', on); }
 
   toggleGoals() { el('goals').hidden = !el('goals').hidden; }
 

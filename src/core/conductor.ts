@@ -11,7 +11,7 @@ export const leadOf = (t: ItemType, caliber: Caliber | null = null) => (caliber 
 
 /** Qué tan vistoso es cada uno: al acomodar un show, lo grande va en los golpes fuertes y en el final. */
 const WEIGHT: Partial<Record<ItemType, number>> = {
-  castillon: 10, matrioska: 10, castillo: 9, barril: 9, bateria: 9, bomba: 8, puente: 8, tuya1: 7, tuya2: 7, tuya3: 7, tuya4: 7, tuya5: 7, tuya6: 7, torta: 7, llorona: 7, drones: 6, mamarata: 6,
+  castillon: 10, matrioska: 10, castillo: 9, barril: 9, bateria: 9, bomba: 8, puente: 8, tuya1: 7, tuya2: 7, tuya3: 7, tuya4: 7, tuya5: 7, tuya6: 7, torta: 7, llorona: 7, pavoreal: 7, drones: 6, mamarata: 6,
   silbador: 5, avellanas: 5, camaretazos: 5, tapete: 5, cascada: 4, paracaidas: 4, cohete: 3, candela: 3, torito: 3, volcan: 2,
 };
 export const weightOf = (t: ItemType) => WEIGHT[t] ?? 1;
@@ -78,7 +78,7 @@ export function findBeats(x: Float32Array, rate: number): Beat[] {
 }
 
 /** Reparte los artículos sobre los golpes: uno por tramo, lo más vistoso en los más fuertes y lo máximo al final. */
-export function arrange(items: { id: number; type: ItemType }[], beats: Beat[], length: number): Map<number, number> {
+export function arrange(items: { id: number; type: ItemType; /** Segundos que luce, si es de lo que dura mucho. */ lasts?: number }[], beats: Beat[], length: number): Map<number, number> {
   const out = new Map<number, number>();
   const n = items.length;
   if (!n) return out;
@@ -89,6 +89,13 @@ export function arrange(items: { id: number; type: ItemType }[], beats: Beat[], 
     const best = beats.filter((x) => x.t >= a && x.t < b).sort((p, q) => q.strength - p.strength)[0];
     return { t: best?.t ?? (a + b) / 2, strength: i === n - 1 ? 2 : (best?.strength ?? 0) };
   }).sort((a, b) => b.strength - a.strength || a.t - b.t);
-  [...items].sort((a, b) => weightOf(b.type) - weightOf(a.type) || a.id - b.id).forEach((it, i) => out.set(it.id, Math.round(slots[i].t * 100) / 100));
+  const put = (id: number, k: number) => out.set(id, Math.round(slots.splice(k, 1)[0].t * 100) / 100);
+  // Lo largo elige primero: debe acabar con la canción y, si no cabe, al menos empezar con ella.
+  const long = items.filter((i) => i.lasts).sort((a, b) => b.lasts! - a.lasts!);
+  for (const i of long) {
+    const fits = slots.findIndex((s) => s.t + i.lasts! <= length);
+    put(i.id, fits >= 0 ? fits : slots.reduce((best, s, k) => (s.t < slots[best].t ? k : best), 0));
+  }
+  items.filter((i) => !i.lasts).sort((a, b) => weightOf(b.type) - weightOf(a.type) || a.id - b.id).forEach((it) => put(it.id, 0));
   return out;
 }

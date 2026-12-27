@@ -24,6 +24,10 @@ body.relaxing, .relaxing #view { cursor: none; }
 .tabs { display: flex; justify-content: center; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 13.5px; }
 .tabs span { padding: 3px 11px; border-radius: 7px; color: var(--soft); background: rgb(var(--night) / .66); }
 .tabs span.on { color: var(--gold); font-weight: 650; background: rgb(var(--night) / .86); }
+/* En el dron la barra hace falta: dice qué se va a soltar. */
+#bar.stowed:not(.air), #bar.air .tabs em, #bar.air .tabs kbd:last-of-type { display: none; }
+.tabs em { font-style: normal; color: var(--soft); text-shadow: 0 1px 3px #000; }
+.tabs kbd:last-of-type { margin-left: 8px; background: rgb(var(--night) / .66); }
 .group { display: none; justify-content: center; gap: 4px; width: fit-content; margin: 0 auto; padding: 6px; background: rgb(var(--night) / .66); border-radius: 14px; }
 .group.on { display: flex; }
 .slot { position: relative; width: clamp(50px, 12vw, 80px); height: 74px; padding-top: 11px; text-align: center; border-radius: 9px; color: var(--soft); }

@@ -8,11 +8,13 @@ import { buscapies, cascada, puente, trompo } from './ground';
 import { type Cake } from '../core/cake';
 import { RACKS } from '../core/battery';
 import { type Caliber, CLASSIC, shellOf } from '../core/shells';
-import { buildModel, dressCake, dressMortar, dressRack, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
+import { TORTA_BOX, type TortaSize, USUAL } from '../core/torta';
+import { buildModel, dressCake, dressMortar, dressRack, dressTorta, isRocket, paintCan, rocketBody, SPECS, type ItemType } from './models';
 import { drones, humo, paracaidas, silbador, tapete } from './fiesta';
 import { C, mul, rnd } from './palette';
 import type { Show } from './show';
 import { barril, bateria, bomba, loadShell, matrioska } from './big';
+import { pavoreal } from './pavo';
 import { abejitas, avellanas, camaretazos, chapana, llorona, mamarata, rata } from './peru';
 import { bote, cantoya, pinata, torito } from './toys';
 
@@ -28,7 +30,7 @@ const EFFECTS: Record<ItemType, (it: Item) => void> = {
   bengala: (it) => it.spend(),
   volcan, cohete, candela, torta, buscapies, trompo, cascada, puente, castillo, bote, cantoya, pinata, torito, barril, bomba, matrioska, bateria,
   paracaidas, silbador, tapete, humo, drones,
-  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos, castillon,
+  llorona, avellanas, abejitas, rata, mamarata, chapana, camaretazos, castillon, pavoreal,
   tuya1: tuya, tuya2: tuya, tuya3: tuya, tuya4: tuya, tuya5: tuya, tuya6: tuya,
 };
 
@@ -58,12 +60,15 @@ export interface Make {
   caliber?: Caliber | null;
   /** Cuál de `RACKS`, si es una batería. */
   rack?: number | null;
+  /** Cuántos tiros, si es una torta de las de siempre. */
+  shots?: TortaSize | null;
 }
 
 export type State = 'idle' | 'fuse' | 'active' | 'spent';
 
 /** Cómo se llama, con lo que lo distingue de otros iguales. */
-export function nameOf(type: ItemType, { cake, caliber, rack }: Make) {
+export function nameOf(type: ItemType, { cake, caliber, rack, shots }: Make) {
+  if (type === 'torta') return `Torta de ${shots ?? USUAL} tiros`;
   if (type === 'bomba') return `Bomba de ${caliber ?? CLASSIC} pulgadas`;
   if (type === 'bateria') return `Batería de ${RACKS[rack ?? 0].tubes} en ${RACKS[rack ?? 0].way}`;
   return cake?.name ?? SPECS[type].name;
@@ -110,17 +115,19 @@ export class Item {
   readonly cake: Cake | null;
   readonly caliber: Caliber | null;
   readonly rack: number | null;
+  readonly shots: TortaSize | null;
   /** Qué tan grande es respecto a su modelo. */
   readonly size: number;
 
-  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, { cake = null, caliber, rack }: Make = {}) {
+  constructor(readonly id: number, readonly type: ItemType, position: Vec, yaw: number, readonly show: Show, { cake = null, caliber, rack, shots }: Make = {}) {
     const spec = SPECS[type];
     this.group.position.set(position.x, position.y, position.z);
     this.group.rotation.y = yaw;
     this.cake = cake;
     this.caliber = type === 'bomba' ? caliber ?? CLASSIC : null;
     this.rack = type === 'bateria' ? rack ?? 0 : null;
-    this.size = this.caliber ? shellOf(this.caliber).tube : 1;
+    this.shots = type === 'torta' ? shots ?? USUAL : null;
+    this.size = this.caliber ? shellOf(this.caliber).tube : this.shots ? TORTA_BOX[this.shots] : 1;
     this.group.scale.setScalar(this.size);
     this.group.add(buildModel(type));
     if (this.caliber) dressMortar(this.group, this.caliber);
@@ -128,6 +135,7 @@ export class Item {
     if (isRocket(type)) this.group.add(rocketBody(type));
     if (type === 'humo') paintCan(this.group, id);
     if (cake) dressCake(this.group, cake);
+    if (this.shots) dressTorta(this.group, this.shots);
     const a = new THREE.Vector3(...spec.fuseFrom);
     const b = new THREE.Vector3(...spec.fuseTo);
     const bow = Math.abs(a.y - b.y) > 1 ? 0 : 0.03;
